@@ -40,7 +40,7 @@ INSTALLED_APPS = [
     'django_filters',
     
     # Your app
-    'api',  # Replace with your app name
+    'api',  
 ]
 
 MIDDLEWARE = [
