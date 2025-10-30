@@ -15,9 +15,17 @@ from django.utils.encoding import force_bytes
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.conf import settings
 from django.utils.encoding import force_str
+from drf_spectacular.utils import extend_schema, OpenApiResponse
 
 from api.models import Users
 from api.utils.emailing import send_html_email
+from .serializers_docs import (
+    RegisterRequest, RegisterResponse,
+    LoginRequest, LoginStep1Response,
+    VerifyLoginOtpRequest, VerifyLoginOtpResponse,
+    PasswordResetEmailRequest, PasswordResetSimpleResponse,
+    DoResetRequest,
+)
 
 
 # ============ Authentication Views ============
@@ -34,6 +42,11 @@ except Exception:
     ResetThrottle = None
 
 
+@extend_schema(
+    tags=["auth"],
+    request=RegisterRequest,
+    responses={201: RegisterResponse}
+)
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def register_user(request):
@@ -56,6 +69,11 @@ def register_user(request):
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+@extend_schema(
+    tags=["auth"],
+    request=LoginRequest,
+    responses=LoginStep1Response
+)
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def login_user(request):
@@ -73,6 +91,11 @@ def login_user(request):
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+@extend_schema(
+    tags=["auth"],
+    request=VerifyLoginOtpRequest,
+    responses=VerifyLoginOtpResponse
+)
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def verify_login_otp(request):
@@ -111,6 +134,7 @@ def verify_login_otp(request):
     })
 
 
+@extend_schema(tags=["auth"], request=None, responses={"200": OpenApiResponse(description="Logout successful")})
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def logout_user(request):
@@ -137,6 +161,11 @@ def logout_user(request):
     return Response({'message': 'Logout successful'})
 
 
+@extend_schema(
+    tags=["auth"],
+    request=PasswordResetEmailRequest,
+    responses=PasswordResetSimpleResponse
+)
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @throttle_classes([ResetThrottle] if ResetThrottle else [])
@@ -185,6 +214,11 @@ def request_password_reset(request):
     return Response({"message": "If the email exists, a reset link will be sent."})
 
 
+@extend_schema(
+    tags=["auth"],
+    request=DoResetRequest,
+    responses=PasswordResetSimpleResponse
+)
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def reset_password(request):
