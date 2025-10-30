@@ -42,7 +42,7 @@ INSTALLED_APPS = [
     'django_filters',
     
     # Your app
-    'api',  # Replace with your app name
+    'api',  
 ]
 
 MIDDLEWARE = [
@@ -60,7 +60,7 @@ MIDDLEWARE = [
 STATIC_URL = 'static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
-ROOT_URLCONF = 'synkupProject.urls'  # Replace with your project name
+ROOT_URLCONF = 'synkupProject.urls'  
 
 TEMPLATES = [
     {
@@ -84,7 +84,7 @@ WSGI_APPLICATION = 'synkupProject.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
-        'NAME': 'synkup_db',  # Replace with your database name
+        'NAME': 'synkup_db',  
         'USER': 'root',
         'PASSWORD': '',  # Default Laragon MySQL password is empty
         'HOST': '127.0.0.1',
@@ -97,7 +97,7 @@ DATABASES = {
 }
 
 # Custom User Model
-AUTH_USER_MODEL = 'api.Users'  # Replace 'api' with your app name
+AUTH_USER_MODEL = 'api.Users' 
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
