@@ -222,8 +222,8 @@ EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'  # For production
 EMAIL_HOST = "in-v3.mailjet.com"
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
-EMAIL_HOST_USER = "d9a4a1fb6c1905095f26a3d65806cf36"
-EMAIL_HOST_PASSWORD = "bc4f6d8a85ae59c3d86d982d0eec6b11"
+EMAIL_HOST_USER = env("MAILJET_API_KEY")
+EMAIL_HOST_PASSWORD = env("MAILJET_API_SECRET")
 DEFAULT_FROM_EMAIL = f'{env("EMAIL_FROM_NAME","SynkUp")} <{env("EMAIL_FROM","no-reply@projectworkspace.com.ng")}>'
 EMAIL_TIMEOUT = 20
 
@@ -282,3 +282,5 @@ SPECTACULAR_SETTINGS = {
         }
     },
 }
+
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://synkup-frontend.onrender.com")
