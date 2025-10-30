@@ -36,6 +36,8 @@ INSTALLED_APPS = [
     # Third party apps
     'rest_framework',
     'rest_framework_simplejwt',
+    "drf_spectacular",
+    "drf_spectacular_sidecar",
     'corsheaders',
     'django_filters',
     
@@ -137,6 +139,7 @@ REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
@@ -209,14 +212,20 @@ CORS_ALLOW_HEADERS = [
     'x-requested-with',
 ]
 
+def env(k, default=None):
+    v = os.getenv(k)
+    return v if v not in (None, "") else default
+
 # Email Configuration (for password reset, etc.)
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'  # For development
-# EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'  # For production
-# EMAIL_HOST = 'smtp.gmail.com'
-# EMAIL_PORT = 587
-# EMAIL_USE_TLS = True
-# EMAIL_HOST_USER = 'your-email@gmail.com'
-# EMAIL_HOST_PASSWORD = 'your-app-password'
+# EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'  # For development
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'  # For production
+EMAIL_HOST = "in-v3.mailjet.com"
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = env("MAILJET_API_KEY")
+EMAIL_HOST_PASSWORD = env("MAILJET_API_SECRET")
+DEFAULT_FROM_EMAIL = f'{env("EMAIL_FROM_NAME","SynkUp")} <{env("EMAIL_FROM","no-reply@projectworkspace.com.ng")}>'
+EMAIL_TIMEOUT = 20
 
 # Security Settings (uncomment for production)
 # SECURE_SSL_REDIRECT = True
@@ -254,3 +263,24 @@ LOGGING = {
         'level': 'INFO',
     },
 }
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "SyncUp API",
+    "DESCRIPTION": "API docs for SyncUp backend.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SERVERS": [
+        {"url": "http://127.0.0.1:8000", "description": "Local"},
+        {"url": "https://synkup-backend.onrender.com", "description": "Render"},
+    ],
+    "AUTHENTICATION_WHITELIST": [],
+    "COMPONENT_SPLIT_REQUEST": True,
+    "SECURITY": [{"bearerAuth": []}],
+    "COMPONENTS": {
+        "securitySchemes": {
+            "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}
+        }
+    },
+}
+
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://synkup-frontend.onrender.com")

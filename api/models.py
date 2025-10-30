@@ -292,6 +292,24 @@ class TwoFactorAuth(models.Model):
     class Meta:
         db_table = 'two_factor_auth'
 
+class EmailOTPCodes(models.Model):
+    otp_id = models.BigAutoField(primary_key=True)
+    user = models.ForeignKey(Users, on_delete=models.CASCADE)
+    code_hash = models.CharField(max_length=128)
+    purpose = models.CharField(max_length=32)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    max_attempts = models.PositiveSmallIntegerField(default=5)
+    used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "email_otp_codes"
+
+    @property
+    def is_expired(self):
+        from django.utils import timezone
+        return timezone.now() >= self.expires_at
 
 class RememberTokens(models.Model):
     token_id = models.BigAutoField(primary_key=True)
