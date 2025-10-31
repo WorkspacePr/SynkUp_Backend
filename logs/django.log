@@ -27,3 +27,98 @@ INFO 2025-10-29 21:02:33,028 autoreload 8740 21696 Watching for file changes wit
 INFO 2025-10-30 12:13:59,867 autoreload 10244 19464 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
 INFO 2025-10-30 12:14:03,003 autoreload 18488 19216 Watching for file changes with StatReloader
 INFO 2025-10-30 12:17:45,063 autoreload 18488 19216 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-10-30 18:55:47,006 autoreload 25552 9912 Watching for file changes with StatReloader
+WARNING 2025-10-30 18:55:51,434 log 25552 20784 Not Found: /
+WARNING 2025-10-30 18:55:52,199 log 25552 20784 Not Found: /favicon.ico
+WARNING 2025-10-30 18:56:01,587 log 25552 20784 Not Found: /api/redocs
+INFO 2025-10-30 23:14:03,324 autoreload 25552 9912 C:\Users\User\SyncUp\api\serializers_docs.py changed, reloading.
+INFO 2025-10-30 23:14:10,979 autoreload 18072 20844 Watching for file changes with StatReloader
+INFO 2025-10-30 23:14:14,788 autoreload 18072 20844 C:\Users\User\SyncUp\api\serializers_docs.py changed, reloading.
+INFO 2025-10-30 23:14:16,636 autoreload 27376 20440 Watching for file changes with StatReloader
+INFO 2025-10-30 23:14:20,039 autoreload 27376 20440 C:\Users\User\SyncUp\api\serializers_docs.py changed, reloading.
+INFO 2025-10-30 23:14:21,759 autoreload 26940 23276 Watching for file changes with StatReloader
+INFO 2025-10-30 23:14:25,594 autoreload 26940 23276 C:\Users\User\SyncUp\api\serializers_docs.py changed, reloading.
+INFO 2025-10-30 23:14:29,009 autoreload 2484 18728 Watching for file changes with StatReloader
+INFO 2025-10-30 23:14:56,864 autoreload 2484 18728 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-10-30 23:15:00,054 autoreload 27204 27328 Watching for file changes with StatReloader
+INFO 2025-10-30 23:15:08,251 autoreload 27204 27328 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-10-30 23:15:13,545 autoreload 21920 21320 Watching for file changes with StatReloader
+INFO 2025-10-30 23:15:29,769 autoreload 21920 21320 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-10-30 23:15:34,133 autoreload 12048 27388 Watching for file changes with StatReloader
+INFO 2025-10-30 23:15:56,642 autoreload 12048 27388 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-10-30 23:16:03,059 autoreload 8024 26024 Watching for file changes with StatReloader
+INFO 2025-10-30 23:16:33,291 autoreload 8024 26024 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-10-30 23:16:36,390 autoreload 24916 14864 Watching for file changes with StatReloader
+INFO 2025-10-30 23:16:46,442 autoreload 24916 14864 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-10-30 23:16:48,668 autoreload 23500 22872 Watching for file changes with StatReloader
+INFO 2025-10-30 23:16:54,537 autoreload 23500 22872 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-10-30 23:16:58,939 autoreload 23616 20140 Watching for file changes with StatReloader
+INFO 2025-10-30 23:17:41,350 autoreload 23616 20140 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-10-30 23:17:44,139 autoreload 15812 25840 Watching for file changes with StatReloader
+INFO 2025-10-30 23:17:49,311 autoreload 15812 25840 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-10-30 23:54:13,385 autoreload 22688 24528 Watching for file changes with StatReloader
+WARNING 2025-10-30 23:54:49,933 log 22688 20372 Bad Request: /api/auth/login/
+INFO 2025-10-31 22:22:49,136 autoreload 22688 24528 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-10-31 22:22:54,808 autoreload 21616 19728 Watching for file changes with StatReloader
+INFO 2025-10-31 22:32:42,695 autoreload 21616 19728 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-10-31 22:32:46,917 autoreload 28504 19276 Watching for file changes with StatReloader
+INFO 2025-10-31 22:32:50,563 autoreload 28504 19276 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-10-31 22:44:00,128 autoreload 28572 21372 Watching for file changes with StatReloader
+INFO 2025-10-31 22:51:22,709 autoreload 20888 26928 Watching for file changes with StatReloader
+ERROR 2025-10-31 22:53:30,708 log 20888 28896 Internal Server Error: /api/auth/register
+Traceback (most recent call last):
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\core\handlers\exception.py", line 55, in inner
+    response = get_response(request)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\utils\deprecation.py", line 122, in __call__
+    response = self.process_response(request, response)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 108, in process_response
+    return self.response_redirect_class(self.get_full_path_with_slash(request))
+                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 87, in get_full_path_with_slash
+    raise RuntimeError(
+    ...<9 lines>...
+    )
+RuntimeError: You called this URL via POST, but the URL doesn't end in a slash and you have APPEND_SLASH set. Django can't redirect to the slash URL while maintaining POST data. Change your form to point to 127.0.0.1:8000/api/auth/register/ (note the trailing slash), or set APPEND_SLASH=False in your Django settings.
+ERROR 2025-10-31 22:53:44,919 log 20888 14392 Internal Server Error: /api/auth/register
+Traceback (most recent call last):
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\core\handlers\exception.py", line 55, in inner
+    response = get_response(request)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\utils\deprecation.py", line 122, in __call__
+    response = self.process_response(request, response)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 108, in process_response
+    return self.response_redirect_class(self.get_full_path_with_slash(request))
+                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 87, in get_full_path_with_slash
+    raise RuntimeError(
+    ...<9 lines>...
+    )
+RuntimeError: You called this URL via POST, but the URL doesn't end in a slash and you have APPEND_SLASH set. Django can't redirect to the slash URL while maintaining POST data. Change your form to point to 127.0.0.1:8000/api/auth/register/ (note the trailing slash), or set APPEND_SLASH=False in your Django settings.
+ERROR 2025-10-31 22:53:55,075 log 20888 29616 Internal Server Error: /api/auth/register
+Traceback (most recent call last):
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\core\handlers\exception.py", line 55, in inner
+    response = get_response(request)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\utils\deprecation.py", line 122, in __call__
+    response = self.process_response(request, response)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 108, in process_response
+    return self.response_redirect_class(self.get_full_path_with_slash(request))
+                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 87, in get_full_path_with_slash
+    raise RuntimeError(
+    ...<9 lines>...
+    )
+RuntimeError: You called this URL via POST, but the URL doesn't end in a slash and you have APPEND_SLASH set. Django can't redirect to the slash URL while maintaining POST data. Change your form to point to 127.0.0.1:8000/api/auth/register/ (note the trailing slash), or set APPEND_SLASH=False in your Django settings.
+ERROR 2025-10-31 23:33:05,548 log 20888 18948 Internal Server Error: /api/auth/register
+Traceback (most recent call last):
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\core\handlers\exception.py", line 55, in inner
+    response = get_response(request)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\utils\deprecation.py", line 122, in __call__
+    response = self.process_response(request, response)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 108, in process_response
+    return self.response_redirect_class(self.get_full_path_with_slash(request))
+                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 87, in get_full_path_with_slash
+    raise RuntimeError(
+    ...<9 lines>...
+    )
+RuntimeError: You called this URL via POST, but the URL doesn't end in a slash and you have APPEND_SLASH set. Django can't redirect to the slash URL while maintaining POST data. Change your form to point to 127.0.0.1:8000/api/auth/register/ (note the trailing slash), or set APPEND_SLASH=False in your Django settings.
+WARNING 2025-10-31 23:34:01,390 log 20888 10112 Bad Request: /api/auth/register/
