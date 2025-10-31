@@ -4,20 +4,19 @@ Django settings for your project.
 import os
 from pathlib import Path
 from datetime import timedelta
+import dj_database_url
+from decouple import config
 
 # Build paths inside the project
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'your-secret-key-here-change-in-production'
+SECRET_KEY = config('SECRET_KEY')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = config('DEBUG', cast=bool)
 
-ALLOWED_HOSTS = os.getenv(
-    "ALLOWED_HOSTS",
-    "localhost,127.0.0.1,synkup-backend.onrender.com"
-).split(",")
+ALLOWED_HOSTS = config('ALLOWED_HOSTS').split(',')
 
 CSRF_TRUSTED_ORIGINS = os.getenv(
     "CSRF_TRUSTED_ORIGINS",
@@ -32,7 +31,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    
+
     # Third party apps
     'rest_framework',
     'rest_framework_simplejwt',
@@ -40,9 +39,9 @@ INSTALLED_APPS = [
     "drf_spectacular_sidecar",
     'corsheaders',
     'django_filters',
-    
+
     # Your app
-    'api',  
+    'api',
 ]
 
 MIDDLEWARE = [
@@ -60,7 +59,7 @@ MIDDLEWARE = [
 STATIC_URL = 'static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
-ROOT_URLCONF = 'synkupProject.urls'  
+ROOT_URLCONF = 'synkupProject.urls'
 
 TEMPLATES = [
     {
@@ -82,22 +81,26 @@ WSGI_APPLICATION = 'synkupProject.wsgi.application'
 
 # Database - Configure for MySQL in Laragon
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.mysql',
-        'NAME': 'synkup_db',  
-        'USER': 'root',
-        'PASSWORD': '',  # Default Laragon MySQL password is empty
-        'HOST': '127.0.0.1',
-        'PORT': '3306',
-        'OPTIONS': {
-            'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
-            'charset': 'utf8mb4',
-        },
-    }
+    'default': dj_database_url.config(default=config('DATABASE_URL'))
 }
 
+# DATABASES = {
+#     'default': {
+#         'ENGINE': 'django.db.backends.postgresql',
+#         'NAME': 'synkup_db',
+#         'USER': 'root',
+#         'PASSWORD': '',  # Default Laragon MySQL password is empty
+#         'HOST': '127.0.0.1',
+#         'PORT': '3306',
+#         'OPTIONS': {
+#             'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
+#             'charset': 'utf8mb4',
+#         },
+#     }
+# }
+
 # Custom User Model
-AUTH_USER_MODEL = 'api.Users' 
+AUTH_USER_MODEL = 'api.Users'
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
@@ -155,6 +158,12 @@ REST_FRAMEWORK = {
         'rest_framework.renderers.BrowsableAPIRenderer',
     ],
     'EXCEPTION_HANDLER': 'rest_framework.views.exception_handler',
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.ScopedRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "resend_otp": "3/minute",
+    },
 }
 
 # JWT Settings
@@ -164,18 +173,18 @@ SIMPLE_JWT = {
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
     'UPDATE_LAST_LOGIN': True,
-    
+
     'ALGORITHM': 'HS256',
     'SIGNING_KEY': SECRET_KEY,
     'VERIFYING_KEY': None,
     'AUDIENCE': None,
     'ISSUER': None,
-    
+
     'AUTH_HEADER_TYPES': ('Bearer',),
     'AUTH_HEADER_NAME': 'HTTP_AUTHORIZATION',
     'USER_ID_FIELD': 'user_id',
     'USER_ID_CLAIM': 'user_id',
-    
+
     'AUTH_TOKEN_CLASSES': ('rest_framework_simplejwt.tokens.AccessToken',),
     'TOKEN_TYPE_CLAIM': 'token_type',
 }
@@ -212,9 +221,11 @@ CORS_ALLOW_HEADERS = [
     'x-requested-with',
 ]
 
+
 def env(k, default=None):
     v = os.getenv(k)
     return v if v not in (None, "") else default
+
 
 # Email Configuration (for password reset, etc.)
 # EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'  # For development
@@ -224,7 +235,7 @@ EMAIL_PORT = 587
 EMAIL_USE_TLS = True
 EMAIL_HOST_USER = env("MAILJET_API_KEY")
 EMAIL_HOST_PASSWORD = env("MAILJET_API_SECRET")
-DEFAULT_FROM_EMAIL = f'{env("EMAIL_FROM_NAME","SynkUp")} <{env("EMAIL_FROM","no-reply@projectworkspace.com.ng")}>'
+DEFAULT_FROM_EMAIL = f'{env("EMAIL_FROM_NAME", "SynkUp")} <{env("EMAIL_FROM", "no-reply@projectworkspace.com.ng")}>'
 EMAIL_TIMEOUT = 20
 
 # Security Settings (uncomment for production)

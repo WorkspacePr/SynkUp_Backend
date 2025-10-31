@@ -32,6 +32,7 @@ urlpatterns = [
     path('auth/register/', views.register_user, name='register'),
     path('auth/login/', views.login_user, name='login'),
     path('auth/login/verify-otp/', views.verify_login_otp, name='verify_login_otp'),
+    path('auth/resend-otp/', views.resend_login_otp, name='resend_otp'),
     path('auth/logout/', views.logout_user, name='logout'),
     path('auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('auth/password-reset/request/', views.request_password_reset, name='password-reset-request'),

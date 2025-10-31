@@ -3,19 +3,21 @@ from rest_framework.decorators import action, api_view, permission_classes, thro
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework.throttling import ScopedRateThrottle
+
 from django.contrib.auth import login, logout
 from django.utils import timezone
 from django.db.models import Q
-from .models import *
-from .serializers import *
-from .permissions import IsOrganizationMember, HasRolePermission
-
-from base64 import urlsafe_b64encode, urlsafe_b64decode
 from django.utils.encoding import force_bytes
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.conf import settings
 from django.utils.encoding import force_str
-from drf_spectacular.utils import extend_schema, OpenApiResponse
+
+from .models import *
+from .serializers import *
+from .permissions import IsOrganizationMember, HasRolePermission
+from base64 import urlsafe_b64encode, urlsafe_b64decode
+from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiExample
 
 from api.models import Users
 from api.utils.emailing import send_html_email
@@ -24,7 +26,7 @@ from .serializers_docs import (
     LoginRequest, LoginStep1Response,
     VerifyLoginOtpRequest, VerifyLoginOtpResponse,
     PasswordResetEmailRequest, PasswordResetSimpleResponse,
-    DoResetRequest,
+    DoResetRequest, ResendLoginOtpRequest, SimpleMessageResponse
 )
 
 
@@ -133,6 +135,50 @@ def verify_login_otp(request):
         'user': UserSerializer(user).data
     })
 
+
+@extend_schema(
+    tags=["auth"],
+    request=ResendLoginOtpRequest,
+    responses=SimpleMessageResponse,
+    examples=[
+        OpenApiExample(
+            "Resend with user_id",
+            value={"user_id": 42},
+        ),
+        OpenApiExample(
+            "Resend with email",
+            value={"email": "user@example.com"},
+        ),
+    ],
+)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+def resend_login_otp(request):
+    """Resend OTP for login step. Accepts user_id (preferred) or email."""
+    serializer = ResendLoginOtpRequest(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    user = None
+    user_id = serializer.validated_data.get("user_id")
+    email = serializer.validated_data.get("email")
+
+    try:
+        if user_id:
+            user = Users.objects.get(user_id=user_id)
+        else:
+            user = Users.objects.get(email=email)
+    except Users.DoesNotExist:
+        # Don't leak existence — return same generic message
+        return Response({"message": "If the account exists, an OTP was sent."})
+
+    # Reuse your helper
+    from api.utils.otp_utils import create_email_otp
+    create_email_otp(user, "login")
+
+    return Response({"message": "OTP resent. Check your email."})
+
+resend_login_otp.throttle_scope = "resend_otp"
 
 @extend_schema(tags=["auth"], request=None, responses={"200": OpenApiResponse(description="Logout successful")})
 @api_view(['POST'])
