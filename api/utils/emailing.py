@@ -1,15 +1,25 @@
 from django.core.mail import EmailMultiAlternatives
-from django.conf import settings
+from smtplib import SMTPRecipientsRefused, SMTPSenderRefused, SMTPDataError, SMTPException
+import logging
 
+log = logging.getLogger(__name__)
 
-def send_html_email(subject: str, to_email: str, html: str, text: str | None = None):
-    if text is None:
-        text = "Please view this message in an HTML-capable email client."
+def send_html_email(subject, to_email, html, text=None, from_email=None):
+    from django.conf import settings
+    from_email = from_email or getattr(settings, "DEFAULT_FROM_EMAIL", None)
+
     msg = EmailMultiAlternatives(
         subject=subject,
-        body=text,
-        from_email=settings.DEFAULT_FROM_EMAIL,
+        body=text or "",
+        from_email=from_email,
         to=[to_email],
     )
-    msg.attach_alternative(html, "text/html")
-    msg.send(fail_silently=False)
+    if html:
+        msg.attach_alternative(html, "text/html")
+
+    try:
+        msg.send(fail_silently=False)
+        return True
+    except (SMTPRecipientsRefused, SMTPSenderRefused, SMTPDataError, SMTPException) as e:
+        log.exception("Email send failed: %s", e)
+        return False
