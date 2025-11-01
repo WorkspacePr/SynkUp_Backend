@@ -162,6 +162,8 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.ScopedRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
+        "auth_login": "5/minute",
+        "auth_verify_otp": "10/minute",
         "resend_otp": "3/minute",
     },
 }
