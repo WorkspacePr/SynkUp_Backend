@@ -58,3 +58,24 @@ def create_email_otp(user, purpose):
     )
 
     return send_otp_email(user.email, code, purpose)
+
+
+def verify_email_otp(user, code: str, purpose: str) -> bool:
+    try:
+        otp = EmailOTPCodes.objects.filter(
+            user=user, purpose=purpose, used=False
+        ).latest("created_at")
+    except EmailOTPCodes.DoesNotExist:
+        return False
+
+    if getattr(otp, "is_expired", False) or otp.attempts >= otp.max_attempts:
+        return False
+
+    otp.attempts += 1
+    if check_password(code, otp.code_hash):
+        otp.used = True
+        otp.save(update_fields=["used", "attempts"])
+        return True
+
+    otp.save(update_fields=["attempts"])
+    return False

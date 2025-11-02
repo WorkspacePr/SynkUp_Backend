@@ -193,7 +193,7 @@ class Notifications(models.Model):
 
 
 class ActivityLogs(models.Model):
-    log_id = models.IntegerField(primary_key=True)
+    log_id = models.BigAutoField(primary_key=True) 
     user = models.ForeignKey(Users, on_delete=models.CASCADE)
     action = models.CharField(max_length=255)
     log_type = models.CharField(max_length=50, blank=True, null=True)

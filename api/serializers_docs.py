@@ -33,6 +33,7 @@ class LoginStep1Response(serializers.Serializer):
 class VerifyLoginOtpRequest(serializers.Serializer):
     user_id = serializers.IntegerField()
     code = serializers.CharField(max_length=6)
+    remember = serializers.BooleanField(required=False, default=False)
 
 
 class VerifyLoginOtpResponse(serializers.Serializer):
