@@ -620,3 +620,59 @@ WARNING 2025-11-02 16:16:50,776 log 25700 25108 Bad Request: /api/auth/login/ver
 WARNING 2025-11-02 16:16:52,962 log 25700 20180 Bad Request: /api/auth/login/verify-otp/
 INFO 2025-11-02 16:33:52,256 autoreload 25700 10124 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
 INFO 2025-11-02 16:33:58,678 autoreload 5940 23500 Watching for file changes with StatReloader
+ERROR 2025-11-02 17:23:07,970 emailing 5940 10912 Email send failed: {'brasenekhator@gmail.com': (554, b'5.7.1 <brasenekhator@gmail.com>: Relay access denied')}
+Traceback (most recent call last):
+  File "C:\Users\User\SyncUp\api\utils\emailing.py", line 21, in send_html_email
+    msg.send(fail_silently=False)
+    ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\core\mail\message.py", line 307, in send
+    return self.get_connection(fail_silently).send_messages([self])
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\core\mail\backends\smtp.py", line 136, in send_messages
+    sent = self._send(message)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\core\mail\backends\smtp.py", line 155, in _send
+    self.connection.sendmail(
+    ~~~~~~~~~~~~~~~~~~~~~~~~^
+        from_email, recipients, message.as_bytes(linesep="\r\n")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\User\AppData\Local\Programs\Python\Python313\Lib\smtplib.py", line 904, in sendmail
+    raise SMTPRecipientsRefused(senderrs)
+smtplib.SMTPRecipientsRefused: {'brasenekhator@gmail.com': (554, b'5.7.1 <brasenekhator@gmail.com>: Relay access denied')}
+INFO 2025-11-02 17:25:03,828 autoreload 5940 23500 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-11-02 17:25:13,830 autoreload 12192 27992 Watching for file changes with StatReloader
+INFO 2025-11-02 17:58:04,440 autoreload 12192 27992 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-11-02 17:58:06,626 autoreload 29628 7824 Watching for file changes with StatReloader
+INFO 2025-11-02 18:01:30,067 autoreload 29628 7824 C:\Users\User\SyncUp\api\serializers_docs.py changed, reloading.
+INFO 2025-11-02 18:01:32,274 autoreload 16472 27860 Watching for file changes with StatReloader
+INFO 2025-11-02 18:05:34,795 autoreload 16472 27860 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:05:37,750 autoreload 7804 15296 Watching for file changes with StatReloader
+INFO 2025-11-02 18:05:45,070 autoreload 7804 15296 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:05:48,365 autoreload 17424 24560 Watching for file changes with StatReloader
+INFO 2025-11-02 18:05:58,049 autoreload 17424 24560 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:06:01,742 autoreload 5944 27920 Watching for file changes with StatReloader
+INFO 2025-11-02 18:06:48,254 autoreload 5944 27920 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:06:51,597 autoreload 20020 30416 Watching for file changes with StatReloader
+INFO 2025-11-02 18:09:43,996 autoreload 20020 30416 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:09:47,888 autoreload 15152 24732 Watching for file changes with StatReloader
+INFO 2025-11-02 18:10:53,943 autoreload 15152 24732 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:10:58,402 autoreload 2248 4716 Watching for file changes with StatReloader
+INFO 2025-11-02 18:11:04,835 autoreload 2248 4716 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:11:07,315 autoreload 14672 18088 Watching for file changes with StatReloader
+INFO 2025-11-02 18:11:48,174 autoreload 14672 18088 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:11:52,219 autoreload 17484 30352 Watching for file changes with StatReloader
+INFO 2025-11-02 18:12:12,940 autoreload 17484 30352 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:12:16,752 autoreload 22124 29504 Watching for file changes with StatReloader
+INFO 2025-11-02 18:12:53,630 autoreload 22124 29504 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:12:57,755 autoreload 17340 7300 Watching for file changes with StatReloader
+INFO 2025-11-02 18:13:23,575 autoreload 17340 7300 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:13:26,948 autoreload 20460 28964 Watching for file changes with StatReloader
+INFO 2025-11-02 18:17:30,982 autoreload 20460 28964 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:17:36,352 autoreload 23780 28976 Watching for file changes with StatReloader
+INFO 2025-11-02 18:18:29,120 autoreload 23780 28976 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:18:33,302 autoreload 8008 4432 Watching for file changes with StatReloader
+INFO 2025-11-02 18:19:26,562 autoreload 8008 4432 C:\Users\User\SyncUp\api\views.py changed, reloading.
+INFO 2025-11-02 18:19:34,309 autoreload 25640 15960 Watching for file changes with StatReloader
+INFO 2025-11-02 19:10:17,452 autoreload 25640 15960 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-11-02 19:10:20,881 autoreload 13628 20608 Watching for file changes with StatReloader

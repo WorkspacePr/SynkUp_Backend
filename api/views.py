@@ -15,8 +15,8 @@ from django.utils.encoding import force_str
 
 from .models import *
 from .serializers import *
-from .permissions import IsOrganizationMember, HasRolePermission
 from base64 import urlsafe_b64encode, urlsafe_b64decode
+from datetime import timedelta, datetime
 from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiExample
 
 from api.models import Users
@@ -29,6 +29,9 @@ from .serializers_docs import (
     PasswordResetEmailRequest, PasswordResetSimpleResponse,
     DoResetRequest, ResendLoginOtpRequest, SimpleMessageResponse
 )
+
+import secrets
+import hashlib
 
 
 # ============ Authentication Views ============
@@ -43,12 +46,30 @@ try:
         rate = "5/hour"
 except Exception:
     ResetThrottle = None
-    
+
+
 def client_ip(request):
     xff = request.META.get("HTTP_X_FORWARDED_FOR")
     if xff:
         return xff.split(",")[0].strip()
     return request.META.get("REMOTE_ADDR")
+
+
+REMEMBER_DAYS = 30
+
+
+def _hash_remember_token(raw: str) -> str:
+    # simple fast hash (token itself stays only in cookie)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _set_refresh_cookie(resp, refresh, remember: bool):
+    secure = True  # you're on Render over HTTPS
+    max_age = (REMEMBER_DAYS*24*3600) if remember else (7*24*3600)
+    # If you prefer cookies for refresh token (optional):
+    # resp.set_cookie("refresh_token", str(refresh), max_age=max_age, httponly=True, secure=secure, samesite="None", path="/")
+    return resp
+
 
 @extend_schema(
     tags=["auth"],
@@ -108,6 +129,9 @@ def login_user(request):
 @permission_classes([AllowAny])
 def verify_login_otp(request):
     """Login Step 2: verify OTP and issue tokens"""
+    remember = bool(request.data.get('remember')
+                    in (True, "true", "1", 1, "on"))
+
     user_id = request.data.get('user_id')
     code = request.data.get('code')
     try:
@@ -119,9 +143,12 @@ def verify_login_otp(request):
         return Response({"error": "Invalid or expired OTP"}, status=400)
 
     refresh = RefreshToken.for_user(user)
+    access = refresh.access_token
+
     LoginSessions.objects.create(
         user=user,
-        ip_address=request.META.get('REMOTE_ADDR'),
+        ip_address=request.META.get(
+            'HTTP_X_FORWARDED_FOR', request.META.get('REMOTE_ADDR')),
         device_info=request.META.get('HTTP_USER_AGENT', '')[:255],
         login_time=timezone.now().isoformat()
     )
@@ -130,14 +157,42 @@ def verify_login_otp(request):
         action='User logged in (via OTP)',
         log_type='login',
         timestamp=timezone.now().isoformat(),
-        ip_address=request.META.get('REMOTE_ADDR')
+        ip_address=request.META.get(
+            'HTTP_X_FORWARDED_FOR', request.META.get('REMOTE_ADDR')),
     )
 
-    return Response({
+    payload = {
         'message': 'Login successful',
-        'tokens': {'refresh': str(refresh), 'access': str(refresh.access_token)},
+        'tokens': {'refresh': str(refresh), 'access': str(access)},
         'user': UserSerializer(user).data
-    })
+    }
+    resp = Response(payload, status=200)
+
+    # Remember me cookie + DB record
+    if remember:
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = _hash_remember_token(raw_token)
+        expires_at = (timezone.now() +
+                      timedelta(days=REMEMBER_DAYS)).isoformat()
+
+        RememberTokens.objects.update_or_create(
+            user=user,
+            defaults={'token_value': token_hash, 'expires_at': expires_at}
+        )
+
+        resp.set_cookie(
+            "remember_token",
+            raw_token,               # only the hash is stored in DB
+            max_age=REMEMBER_DAYS*24*3600,
+            httponly=True,
+            secure=True,             # Render over HTTPS
+            samesite="None",         # cross-site frontend on Vercel
+            path="/"
+        )
+
+    # If you want cookie refresh strategy, also call _set_refresh_cookie(resp, refresh, remember)
+
+    return resp
 
 
 @extend_schema(
@@ -182,7 +237,9 @@ def resend_login_otp(request):
 
     return Response({"message": "OTP resent. Check your email."})
 
+
 resend_login_otp.throttle_scope = "resend_otp"
+
 
 @extend_schema(tags=["auth"], request=None, responses={"200": OpenApiResponse(description="Logout successful")})
 @api_view(['POST'])
@@ -207,8 +264,14 @@ def logout_user(request):
         timestamp=timezone.now().isoformat(),
         ip_address=request.META.get('REMOTE_ADDR')
     )
-
-    return Response({'message': 'Logout successful'})
+    
+    try:
+        RememberTokens.objects.filter(user=request.user).delete()
+    except Exception:
+        pass
+    resp = Response({'message': 'Logout successful'})
+    resp.delete_cookie("remember_token", path="/")
+    return resp
 
 
 @extend_schema(
@@ -335,6 +398,41 @@ def reset_password(request):
     )
 
     return Response({"message": "Password reset successful"})
+
+# For App
+@extend_schema(tags=["auth"], request=None, responses=VerifyLoginOtpResponse)
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def resume_session(request):
+    raw = request.COOKIES.get("remember_token")
+    if not raw:
+        return Response({"error": "No remember token"}, status=401)
+
+    token_hash = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    now_iso = timezone.now().isoformat()
+
+    try:
+        rec = RememberTokens.objects.select_related(
+            "user").get(token_value=token_hash)
+    except RememberTokens.DoesNotExist:
+        return Response({"error": "Invalid token"}, status=401)
+
+    # simple string compare (your field is CharField); if you switch to DateTimeField, parse/compare properly
+    if rec.expires_at <= now_iso:
+        return Response({"error": "Token expired"}, status=401)
+
+    user = rec.user
+    refresh = RefreshToken.for_user(user)
+    access = refresh.access_token
+
+    payload = {
+        "message": "Session resumed",
+        "tokens": {"refresh": str(refresh), "access": str(access)},
+        "user": UserSerializer(user).data
+    }
+    resp = Response(payload, status=200)
+    # Optionally rotate remember token here (defense-in-depth)
+    return resp
 
 
 # ============ User Management ============
