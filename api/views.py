@@ -21,6 +21,7 @@ from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiExample
 
 from api.models import Users
 from api.utils.emailing import send_html_email
+from api.utils import otp_utils
 from .serializers_docs import (
     RegisterRequest, RegisterResponse,
     LoginRequest, LoginStep1Response,
@@ -114,11 +115,9 @@ def verify_login_otp(request):
     except Users.DoesNotExist:
         return Response({'error': 'User not found'}, status=400)
 
-    from api.utils.otp_utils import verify_email_otp
-    if not verify_email_otp(user, code, "login"):
-        return Response({'error': 'Invalid or expired OTP'}, status=400)
+    if not otp_utils.verify_email_otp(user, code, "login"):
+        return Response({"error": "Invalid or expired OTP"}, status=400)
 
-    # ✅ OTP verified → issue tokens and log session
     refresh = RefreshToken.for_user(user)
     LoginSessions.objects.create(
         user=user,
