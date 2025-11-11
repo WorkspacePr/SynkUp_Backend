@@ -231,14 +231,15 @@ def env(k, default=None):
 
 # Email Configuration (for password reset, etc.)
 # EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'  # For development
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'  # For production
-EMAIL_HOST = "in-v3.mailjet.com"
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = env("MAILJET_API_KEY")
-EMAIL_HOST_PASSWORD = env("MAILJET_API_SECRET")
-DEFAULT_FROM_EMAIL = f'{env("EMAIL_FROM_NAME", "SynkUp")} <{env("EMAIL_FROM", "no-reply@projectworkspace.com.ng")}>'
-EMAIL_TIMEOUT = 20
+EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'in-v3.mailjet.com')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True') == 'True'
+EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'False') == 'True'
+EMAIL_HOST_USER = os.environ.get('MAILJET_API_KEY')
+EMAIL_HOST_PASSWORD = os.environ.get('MAILJET_API_SECRET')
+EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', 20))
+DEFAULT_FROM_EMAIL = os.environ.get('EMAIL_FROM')
 
 # Security Settings (uncomment for production)
 # SECURE_SSL_REDIRECT = True

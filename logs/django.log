@@ -676,3 +676,66 @@ INFO 2025-11-02 18:19:26,562 autoreload 8008 4432 C:\Users\User\SyncUp\api\views
 INFO 2025-11-02 18:19:34,309 autoreload 25640 15960 Watching for file changes with StatReloader
 INFO 2025-11-02 19:10:17,452 autoreload 25640 15960 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
 INFO 2025-11-02 19:10:20,881 autoreload 13628 20608 Watching for file changes with StatReloader
+INFO 2025-11-03 20:55:31,120 autoreload 13628 20608 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-11-03 20:55:40,157 autoreload 14392 12368 Watching for file changes with StatReloader
+INFO 2025-11-10 15:37:16,502 autoreload 23976 15356 Watching for file changes with StatReloader
+ERROR 2025-11-10 15:40:30,659 log 23976 16872 Internal Server Error: /api/auth/login
+Traceback (most recent call last):
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\core\handlers\exception.py", line 55, in inner
+    response = get_response(request)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\utils\deprecation.py", line 122, in __call__
+    response = self.process_response(request, response)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 108, in process_response
+    return self.response_redirect_class(self.get_full_path_with_slash(request))
+                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 87, in get_full_path_with_slash
+    raise RuntimeError(
+    ...<9 lines>...
+    )
+RuntimeError: You called this URL via POST, but the URL doesn't end in a slash and you have APPEND_SLASH set. Django can't redirect to the slash URL while maintaining POST data. Change your form to point to 127.0.0.1:8000/api/auth/login/ (note the trailing slash), or set APPEND_SLASH=False in your Django settings.
+ERROR 2025-11-10 15:41:48,198 log 23976 3204 Internal Server Error: /api/auth/login
+Traceback (most recent call last):
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\core\handlers\exception.py", line 55, in inner
+    response = get_response(request)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\utils\deprecation.py", line 122, in __call__
+    response = self.process_response(request, response)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 108, in process_response
+    return self.response_redirect_class(self.get_full_path_with_slash(request))
+                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 87, in get_full_path_with_slash
+    raise RuntimeError(
+    ...<9 lines>...
+    )
+RuntimeError: You called this URL via POST, but the URL doesn't end in a slash and you have APPEND_SLASH set. Django can't redirect to the slash URL while maintaining POST data. Change your form to point to 127.0.0.1:8000/api/auth/login/ (note the trailing slash), or set APPEND_SLASH=False in your Django settings.
+ERROR 2025-11-10 15:44:09,189 log 23976 11144 Internal Server Error: /api/auth/login
+Traceback (most recent call last):
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\core\handlers\exception.py", line 55, in inner
+    response = get_response(request)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\utils\deprecation.py", line 122, in __call__
+    response = self.process_response(request, response)
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 108, in process_response
+    return self.response_redirect_class(self.get_full_path_with_slash(request))
+                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "C:\Users\User\SyncUp\syncupProject\.venv\Lib\site-packages\django\middleware\common.py", line 87, in get_full_path_with_slash
+    raise RuntimeError(
+    ...<9 lines>...
+    )
+RuntimeError: You called this URL via POST, but the URL doesn't end in a slash and you have APPEND_SLASH set. Django can't redirect to the slash URL while maintaining POST data. Change your form to point to 127.0.0.1:8000/api/auth/login/ (note the trailing slash), or set APPEND_SLASH=False in your Django settings.
+WARNING 2025-11-10 15:44:41,771 log 23976 1648 Bad Request: /api/auth/login/
+WARNING 2025-11-10 15:47:46,077 log 23976 23568 Bad Request: /api/auth/login/
+WARNING 2025-11-10 15:48:21,627 log 23976 23568 Bad Request: /api/auth/login/
+WARNING 2025-11-10 15:48:32,939 log 23976 23568 Bad Request: /api/auth/login/
+WARNING 2025-11-10 15:48:42,494 log 23976 23568 Bad Request: /api/auth/login/
+WARNING 2025-11-10 16:05:20,974 log 23976 21016 Bad Request: /api/auth/login/verify-otp/
+WARNING 2025-11-10 16:05:57,514 log 23976 14104 Bad Request: /api/auth/login/verify-otp/
+WARNING 2025-11-10 16:09:03,807 log 23976 8172 Bad Request: /api/auth/login/verify-otp/
+WARNING 2025-11-10 16:13:01,110 log 23976 23672 Bad Request: /api/auth/login/verify-otp/
+WARNING 2025-11-10 16:13:53,432 log 23976 8124 Bad Request: /api/auth/login/
+WARNING 2025-11-10 20:29:59,706 log 23976 20308 Not Found: /api/auth/user/
+WARNING 2025-11-10 20:31:59,358 log 23976 10440 Not Found: /api/auth/user/
+INFO 2025-11-11 11:08:51,491 autoreload 23976 15356 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-11-11 11:08:59,061 autoreload 17440 26436 Watching for file changes with StatReloader
+INFO 2025-11-11 11:09:26,189 autoreload 17440 26436 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-11-11 11:09:30,326 autoreload 10752 28060 Watching for file changes with StatReloader
+INFO 2025-11-11 11:09:34,552 autoreload 10752 28060 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-11-11 11:09:38,191 autoreload 21956 22044 Watching for file changes with StatReloader
