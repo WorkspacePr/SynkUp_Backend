@@ -743,3 +743,7 @@ INFO 2025-11-11 11:23:48,337 autoreload 21956 22044 C:\Users\User\SyncUp\synkupP
 INFO 2025-11-11 11:23:59,000 autoreload 28448 25088 Watching for file changes with StatReloader
 INFO 2025-11-11 11:24:15,130 autoreload 28448 25088 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
 INFO 2025-11-11 11:24:18,193 autoreload 27920 27696 Watching for file changes with StatReloader
+INFO 2025-11-11 11:38:26,336 autoreload 27920 27696 C:\Users\User\SyncUp\api\utils\emailing.py changed, reloading.
+INFO 2025-11-11 11:38:33,157 autoreload 16008 11676 Watching for file changes with StatReloader
+INFO 2025-11-11 11:38:39,564 autoreload 16008 11676 C:\Users\User\SyncUp\api\utils\emailing.py changed, reloading.
+INFO 2025-11-11 11:38:46,250 autoreload 28328 14960 Watching for file changes with StatReloader
