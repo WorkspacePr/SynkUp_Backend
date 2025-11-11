@@ -239,7 +239,7 @@ EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'False') == 'True'
 EMAIL_HOST_USER = os.environ.get('MAILJET_API_KEY')
 EMAIL_HOST_PASSWORD = os.environ.get('MAILJET_API_SECRET')
 EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', 20))
-DEFAULT_FROM_EMAIL = os.environ.get('EMAIL_FROM')
+DEFAULT_FROM_EMAIL = os.environ.get('EMAIL_FROM', 'no-reply@projectworkspace.com.ng')
 
 # Security Settings (uncomment for production)
 # SECURE_SSL_REDIRECT = True
