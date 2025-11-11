@@ -739,3 +739,7 @@ INFO 2025-11-11 11:09:26,189 autoreload 17440 26436 C:\Users\User\SyncUp\synkupP
 INFO 2025-11-11 11:09:30,326 autoreload 10752 28060 Watching for file changes with StatReloader
 INFO 2025-11-11 11:09:34,552 autoreload 10752 28060 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
 INFO 2025-11-11 11:09:38,191 autoreload 21956 22044 Watching for file changes with StatReloader
+INFO 2025-11-11 11:23:48,337 autoreload 21956 22044 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-11-11 11:23:59,000 autoreload 28448 25088 Watching for file changes with StatReloader
+INFO 2025-11-11 11:24:15,130 autoreload 28448 25088 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
+INFO 2025-11-11 11:24:18,193 autoreload 27920 27696 Watching for file changes with StatReloader
