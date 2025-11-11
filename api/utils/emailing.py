@@ -26,7 +26,7 @@ def send_html_email(subject, to_email, html, text=None, from_email=None):
                     {
                         "From": {
                             "Email": from_email,
-                            "Name": os.environ.get('EMAIL_FROM_NAME', 'Your App')
+                            "Name": os.environ.get('EMAIL_FROM_NAME', 'SynkUp')
                         },
                         "To": [{"Email": to_email}],
                         "Subject": subject,
