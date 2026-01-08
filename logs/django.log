@@ -765,3 +765,4 @@ INFO 2025-11-11 12:15:08,699 emailing 2532 22068 Email sent successfully to bras
 WARNING 2025-11-11 12:50:25,995 log 2532 11212 Not Found: /api/auth/user/
 WARNING 2025-11-11 13:06:30,184 log 2532 25020 Not Found: /api/auth/user/
 WARNING 2025-11-11 13:06:40,880 log 2532 13160 Not Found: /api/auth/user/
+INFO 2026-01-06 13:47:01,567 autoreload 16840 18568 Watching for file changes with StatReloader
