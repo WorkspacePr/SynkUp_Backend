@@ -765,3 +765,22 @@ INFO 2025-11-11 12:15:08,699 emailing 2532 22068 Email sent successfully to bras
 WARNING 2025-11-11 12:50:25,995 log 2532 11212 Not Found: /api/auth/user/
 WARNING 2025-11-11 13:06:30,184 log 2532 25020 Not Found: /api/auth/user/
 WARNING 2025-11-11 13:06:40,880 log 2532 13160 Not Found: /api/auth/user/
+INFO 2025-12-12 18:47:39,597 autoreload 46972 1496 Watching for file changes with StatReloader
+INFO 2025-12-13 11:30:15,733 autoreload 46972 1496 C:\Users\emman\GitHub\SynkUp_Backend\api\views\auth_view.py changed, reloading.
+INFO 2025-12-13 11:30:18,792 autoreload 46024 33088 Watching for file changes with StatReloader
+INFO 2025-12-13 11:30:21,084 autoreload 46024 33088 C:\Users\emman\GitHub\SynkUp_Backend\api\views\auth_view.py changed, reloading.
+INFO 2025-12-13 11:30:22,485 autoreload 44216 24384 Watching for file changes with StatReloader
+INFO 2025-12-13 11:31:03,191 autoreload 44216 24384 C:\Users\emman\GitHub\SynkUp_Backend\api\views\__init__.py changed, reloading.
+INFO 2025-12-13 11:31:04,400 autoreload 39572 35544 Watching for file changes with StatReloader
+INFO 2025-12-13 11:31:06,470 autoreload 39572 35544 C:\Users\emman\GitHub\SynkUp_Backend\api\views\__init__.py changed, reloading.
+INFO 2025-12-13 11:31:07,764 autoreload 21756 11196 Watching for file changes with StatReloader
+INFO 2025-12-13 11:31:48,018 autoreload 21756 11196 C:\Users\emman\GitHub\SynkUp_Backend\api\views\__init__.py changed, reloading.
+INFO 2025-12-13 11:31:49,210 autoreload 37428 8492 Watching for file changes with StatReloader
+INFO 2025-12-13 11:33:13,202 autoreload 37428 8492 C:\Users\emman\GitHub\SynkUp_Backend\synkupProject\settings.py changed, reloading.
+INFO 2025-12-13 11:33:15,343 autoreload 42180 30840 Watching for file changes with StatReloader
+INFO 2025-12-13 11:33:32,672 autoreload 42180 30840 C:\Users\emman\GitHub\SynkUp_Backend\synkupProject\settings.py changed, reloading.
+INFO 2025-12-13 11:33:34,352 autoreload 15700 17996 Watching for file changes with StatReloader
+INFO 2025-12-13 11:33:47,823 autoreload 15700 17996 C:\Users\emman\GitHub\SynkUp_Backend\synkupProject\settings.py changed, reloading.
+INFO 2025-12-13 11:33:49,990 autoreload 49000 34780 Watching for file changes with StatReloader
+INFO 2025-12-13 11:36:11,114 autoreload 49720 31208 Watching for file changes with StatReloader
+INFO 2026-01-08 07:40:33,642 autoreload 47836 43080 Watching for file changes with StatReloader
