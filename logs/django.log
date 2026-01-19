@@ -1489,3 +1489,18 @@ WARNING 2026-01-13 23:57:09,704 log 18388 12552 Bad Request: /api/auth/register/
 INFO 2026-01-14 00:01:18,894 autoreload 18388 10460 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
 INFO 2026-01-14 00:01:29,883 autoreload 13816 24948 Watching for file changes with StatReloader
 INFO 2026-01-15 20:59:42,692 autoreload 27596 28352 Watching for file changes with StatReloader
+INFO 2026-01-16 11:50:21,276 autoreload 28536 1180 Watching for file changes with StatReloader
+INFO 2026-01-18 20:48:40,232 autoreload 13420 29740 Watching for file changes with StatReloader
+INFO 2026-01-19 01:29:37,333 autoreload 13420 29740 C:\Users\emman\GitHub\SynkUp_Backend\synkupProject\settings.py changed, reloading.
+INFO 2026-01-19 01:29:41,394 autoreload 15128 17936 Watching for file changes with StatReloader
+INFO 2026-01-19 01:30:33,035 autoreload 18564 10956 Watching for file changes with StatReloader
+INFO 2026-01-19 01:54:00,303 autoreload 18564 10956 C:\Users\emman\GitHub\SynkUp_Backend\api\serializers.py changed, reloading.
+INFO 2026-01-19 01:54:01,406 autoreload 30260 24404 Watching for file changes with StatReloader
+INFO 2026-01-19 01:54:34,204 autoreload 30260 24404 C:\Users\emman\GitHub\SynkUp_Backend\api\serializers.py changed, reloading.
+INFO 2026-01-19 01:54:35,169 autoreload 23412 11524 Watching for file changes with StatReloader
+INFO 2026-01-19 01:55:36,770 autoreload 10060 22952 Watching for file changes with StatReloader
+INFO 2026-01-19 01:56:15,590 autoreload 10060 22952 C:\Users\emman\GitHub\SynkUp_Backend\api\serializers.py changed, reloading.
+INFO 2026-01-19 01:56:16,704 autoreload 31852 13808 Watching for file changes with StatReloader
+INFO 2026-01-19 01:56:27,513 autoreload 24392 16296 Watching for file changes with StatReloader
+INFO 2026-01-19 02:04:24,923 autoreload 24392 16296 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-19 02:04:25,895 autoreload 27952 31752 Watching for file changes with StatReloader

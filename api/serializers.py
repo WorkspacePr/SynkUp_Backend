@@ -2,6 +2,8 @@ from rest_framework import serializers
 from .models import *
 from django.contrib.auth import authenticate
 from django.utils import timezone
+from datetime import datetime
+from dateutil.relativedelta import relativedelta
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -133,12 +135,104 @@ class RolePermissionSerializer(serializers.ModelSerializer):
 
 
 class BillingSerializer(serializers.ModelSerializer):
-    organization_name = serializers.CharField(source='organization.name', read_only=True)
+    """Enhanced billing serializer with organization details and calculated fields"""
+    
+    # Read-only fields for display
+    organization_name = serializers.SerializerMethodField()
+    last_payment = serializers.SerializerMethodField()
+    next_due = serializers.SerializerMethodField()
     
     class Meta:
         model = Billing
-        fields = '__all__'
-        read_only_fields = ['billing_id']
+        fields = [
+            'billing_id',
+            'organization',
+            'organization_name',
+            'plan_name',
+            'amount',
+            'payment_status',
+            'payment_method',
+            'billing_date',
+            'billing_date_dt',
+            'last_payment',
+            'next_due'
+        ]
+        read_only_fields = ['billing_id', 'organization_name', 'last_payment', 'next_due']
+    
+    def get_organization_name(self, obj):
+        """Get organization name"""
+        return obj.organization.name if obj.organization else None
+    
+    def get_last_payment(self, obj):
+        """Format last payment date as 'Oct 22, 2025'"""
+        if not obj.billing_date_dt:
+            return None
+        
+        try:
+            # Parse the datetime string
+            date_obj = datetime.fromisoformat(obj.billing_date_dt.replace('Z', '+00:00'))
+            # Format as "Oct 22, 2025"
+            return date_obj.strftime('%b %d, %Y')
+        except (ValueError, AttributeError):
+            return obj.billing_date  # Fallback to raw date
+    
+    def get_next_due(self, obj):
+        """Calculate next due date (assumes monthly billing cycle)"""
+        if not obj.billing_date_dt:
+            return None
+        
+        try:
+            # Parse the datetime string
+            date_obj = datetime.fromisoformat(obj.billing_date_dt.replace('Z', '+00:00'))
+            
+            # Add 1 month (you can make this configurable based on plan)
+            next_due_date = date_obj + relativedelta(months=1)
+            
+            # Format as "Nov 22, 2025"
+            return next_due_date.strftime('%b %d, %Y')
+        except (ValueError, AttributeError):
+            return None
+
+
+class BillingListSerializer(serializers.ModelSerializer):
+    """Simplified serializer for list view"""
+    
+    organization_name = serializers.CharField(source='organization.name', read_only=True)
+    last_payment = serializers.SerializerMethodField()
+    next_due = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Billing
+        fields = [
+            'billing_id',
+            'organization_name',
+            'plan_name',
+            'amount',
+            'payment_status',
+            'last_payment',
+            'next_due'
+        ]
+    
+    def get_last_payment(self, obj):
+        """Format last payment date"""
+        if not obj.billing_date_dt:
+            return None
+        try:
+            date_obj = datetime.fromisoformat(obj.billing_date_dt.replace('Z', '+00:00'))
+            return date_obj.strftime('%b %d, %Y')
+        except (ValueError, AttributeError):
+            return obj.billing_date
+    
+    def get_next_due(self, obj):
+        """Calculate next due date"""
+        if not obj.billing_date_dt:
+            return None
+        try:
+            date_obj = datetime.fromisoformat(obj.billing_date_dt.replace('Z', '+00:00'))
+            next_due_date = date_obj + relativedelta(months=1)
+            return next_due_date.strftime('%b %d, %Y')
+        except (ValueError, AttributeError):
+            return None
 
 
 class NotificationSerializer(serializers.ModelSerializer):
