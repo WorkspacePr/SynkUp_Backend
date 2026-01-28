@@ -1504,3 +1504,127 @@ INFO 2026-01-19 01:56:16,704 autoreload 31852 13808 Watching for file changes wi
 INFO 2026-01-19 01:56:27,513 autoreload 24392 16296 Watching for file changes with StatReloader
 INFO 2026-01-19 02:04:24,923 autoreload 24392 16296 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
 INFO 2026-01-19 02:04:25,895 autoreload 27952 31752 Watching for file changes with StatReloader
+INFO 2026-01-21 20:25:07,796 autoreload 27952 31752 C:\Users\emman\GitHub\SynkUp_Backend\api\models\billing_models.py changed, reloading.
+INFO 2026-01-21 20:25:10,912 autoreload 13764 13808 Watching for file changes with StatReloader
+INFO 2026-01-21 20:25:13,208 autoreload 13764 13808 C:\Users\emman\GitHub\SynkUp_Backend\api\models\billing_models.py changed, reloading.
+INFO 2026-01-21 20:25:14,211 autoreload 28420 33000 Watching for file changes with StatReloader
+INFO 2026-01-21 20:25:20,881 autoreload 28420 33000 C:\Users\emman\GitHub\SynkUp_Backend\api\models\billing_models.py changed, reloading.
+INFO 2026-01-21 20:25:21,866 autoreload 10072 10728 Watching for file changes with StatReloader
+INFO 2026-01-21 20:25:23,961 autoreload 10072 10728 C:\Users\emman\GitHub\SynkUp_Backend\api\models\billing_models.py changed, reloading.
+INFO 2026-01-21 20:25:24,979 autoreload 7440 8016 Watching for file changes with StatReloader
+INFO 2026-01-21 20:25:26,922 autoreload 7440 8016 C:\Users\emman\GitHub\SynkUp_Backend\api\models\billing_models.py changed, reloading.
+INFO 2026-01-21 20:25:28,263 autoreload 22988 5600 Watching for file changes with StatReloader
+INFO 2026-01-21 20:25:31,316 autoreload 22988 5600 C:\Users\emman\GitHub\SynkUp_Backend\api\models\billing_models.py changed, reloading.
+INFO 2026-01-21 20:25:32,570 autoreload 25996 18956 Watching for file changes with StatReloader
+INFO 2026-01-21 20:26:50,890 autoreload 25996 18956 C:\Users\emman\GitHub\SynkUp_Backend\api\models\__init__.py changed, reloading.
+INFO 2026-01-21 20:26:53,116 autoreload 2832 19892 Watching for file changes with StatReloader
+INFO 2026-01-21 20:31:34,165 autoreload 2832 19892 C:\Users\emman\GitHub\SynkUp_Backend\api\apps.py changed, reloading.
+INFO 2026-01-21 20:31:35,192 autoreload 14720 20584 Watching for file changes with StatReloader
+INFO 2026-01-21 20:31:39,491 autoreload 14720 20584 C:\Users\emman\GitHub\SynkUp_Backend\api\apps.py changed, reloading.
+INFO 2026-01-21 20:31:40,362 autoreload 12656 29176 Watching for file changes with StatReloader
+INFO 2026-01-21 20:36:03,552 autoreload 12656 29176 C:\Users\emman\GitHub\SynkUp_Backend\api\views\billing_view.py changed, reloading.
+INFO 2026-01-21 20:36:04,650 autoreload 29240 29216 Watching for file changes with StatReloader
+INFO 2026-01-21 20:36:15,706 autoreload 29240 29216 C:\Users\emman\GitHub\SynkUp_Backend\api\views\billing_view.py changed, reloading.
+INFO 2026-01-21 20:36:16,832 autoreload 26384 32872 Watching for file changes with StatReloader
+INFO 2026-01-21 20:36:25,385 autoreload 26384 32872 C:\Users\emman\GitHub\SynkUp_Backend\api\views\billing_view.py changed, reloading.
+INFO 2026-01-21 20:36:26,350 autoreload 23532 20456 Watching for file changes with StatReloader
+INFO 2026-01-21 20:36:32,674 autoreload 23532 20456 C:\Users\emman\GitHub\SynkUp_Backend\api\views\billing_view.py changed, reloading.
+INFO 2026-01-21 20:36:33,638 autoreload 29512 27424 Watching for file changes with StatReloader
+INFO 2026-01-21 20:40:34,057 autoreload 28560 30956 Watching for file changes with StatReloader
+INFO 2026-01-22 10:10:29,434 autoreload 28560 30956 C:\Users\emman\GitHub\SynkUp_Backend\api\models\billing_models.py changed, reloading.
+INFO 2026-01-22 10:10:30,834 autoreload 12668 26048 Watching for file changes with StatReloader
+INFO 2026-01-22 10:20:21,975 autoreload 12668 26048 C:\Users\emman\GitHub\SynkUp_Backend\api\models\billing_models.py changed, reloading.
+INFO 2026-01-22 10:20:23,305 autoreload 26308 16980 Watching for file changes with StatReloader
+INFO 2026-01-22 10:20:24,977 autoreload 26308 16980 C:\Users\emman\GitHub\SynkUp_Backend\api\models\billing_models.py changed, reloading.
+INFO 2026-01-22 10:20:25,639 autoreload 12052 17020 Watching for file changes with StatReloader
+INFO 2026-01-28 09:18:43,443 autoreload 9620 3500 Watching for file changes with StatReloader
+INFO 2026-01-28 09:48:50,270 autoreload 9620 3500 C:\Users\emman\GitHub\SynkUp_Backend\api\models\billing_models.py changed, reloading.
+INFO 2026-01-28 09:48:51,822 autoreload 12152 3000 Watching for file changes with StatReloader
+INFO 2026-01-28 09:49:28,673 autoreload 12152 3000 C:\Users\emman\GitHub\SynkUp_Backend\api\models\__init__.py changed, reloading.
+INFO 2026-01-28 09:49:29,747 autoreload 27860 18660 Watching for file changes with StatReloader
+INFO 2026-01-28 09:49:31,652 autoreload 27860 18660 C:\Users\emman\GitHub\SynkUp_Backend\api\models\__init__.py changed, reloading.
+INFO 2026-01-28 09:49:32,650 autoreload 11220 21924 Watching for file changes with StatReloader
+INFO 2026-01-28 09:49:36,582 autoreload 11220 21924 C:\Users\emman\GitHub\SynkUp_Backend\api\models\__init__.py changed, reloading.
+INFO 2026-01-28 09:49:37,692 autoreload 11368 28336 Watching for file changes with StatReloader
+INFO 2026-01-28 09:49:41,849 autoreload 11368 28336 C:\Users\emman\GitHub\SynkUp_Backend\api\models\__init__.py changed, reloading.
+INFO 2026-01-28 09:49:42,817 autoreload 22800 25656 Watching for file changes with StatReloader
+INFO 2026-01-28 09:49:47,672 autoreload 22800 25656 C:\Users\emman\GitHub\SynkUp_Backend\api\models\__init__.py changed, reloading.
+INFO 2026-01-28 09:49:48,846 autoreload 8680 10396 Watching for file changes with StatReloader
+INFO 2026-01-28 09:49:50,680 autoreload 8680 10396 C:\Users\emman\GitHub\SynkUp_Backend\api\models\__init__.py changed, reloading.
+INFO 2026-01-28 09:49:51,686 autoreload 23100 29568 Watching for file changes with StatReloader
+INFO 2026-01-28 09:50:08,578 autoreload 23100 29568 C:\Users\emman\GitHub\SynkUp_Backend\api\models\__init__.py changed, reloading.
+INFO 2026-01-28 09:50:09,564 autoreload 1760 12500 Watching for file changes with StatReloader
+INFO 2026-01-28 09:50:12,464 autoreload 1760 12500 C:\Users\emman\GitHub\SynkUp_Backend\api\models\__init__.py changed, reloading.
+INFO 2026-01-28 09:50:13,438 autoreload 25516 26056 Watching for file changes with StatReloader
+INFO 2026-01-28 09:50:20,782 autoreload 25516 26056 C:\Users\emman\GitHub\SynkUp_Backend\api\models\__init__.py changed, reloading.
+INFO 2026-01-28 09:50:21,810 autoreload 28380 3780 Watching for file changes with StatReloader
+INFO 2026-01-28 09:50:23,566 autoreload 28380 3780 C:\Users\emman\GitHub\SynkUp_Backend\api\models\__init__.py changed, reloading.
+INFO 2026-01-28 09:50:24,591 autoreload 26564 24680 Watching for file changes with StatReloader
+INFO 2026-01-28 09:50:27,715 autoreload 26564 24680 C:\Users\emman\GitHub\SynkUp_Backend\api\models\__init__.py changed, reloading.
+INFO 2026-01-28 09:50:28,707 autoreload 28128 29492 Watching for file changes with StatReloader
+INFO 2026-01-28 09:52:42,457 autoreload 28128 29492 C:\Users\emman\GitHub\SynkUp_Backend\api\serializers_docs.py changed, reloading.
+INFO 2026-01-28 09:52:43,632 autoreload 25784 27904 Watching for file changes with StatReloader
+INFO 2026-01-28 09:52:48,717 autoreload 25784 27904 C:\Users\emman\GitHub\SynkUp_Backend\api\serializers_docs.py changed, reloading.
+INFO 2026-01-28 09:52:49,984 autoreload 22904 24112 Watching for file changes with StatReloader
+INFO 2026-01-28 09:53:13,757 autoreload 22904 24112 C:\Users\emman\GitHub\SynkUp_Backend\api\serializers_docs.py changed, reloading.
+INFO 2026-01-28 09:53:14,833 autoreload 4208 21016 Watching for file changes with StatReloader
+INFO 2026-01-28 09:56:40,861 autoreload 4208 21016 C:\Users\emman\GitHub\SynkUp_Backend\api\serializers_docs.py changed, reloading.
+INFO 2026-01-28 09:56:41,812 autoreload 620 21380 Watching for file changes with StatReloader
+INFO 2026-01-28 09:56:43,608 autoreload 620 21380 C:\Users\emman\GitHub\SynkUp_Backend\api\serializers_docs.py changed, reloading.
+INFO 2026-01-28 09:56:44,637 autoreload 25476 21076 Watching for file changes with StatReloader
+INFO 2026-01-28 09:57:52,711 autoreload 25476 21076 C:\Users\emman\GitHub\SynkUp_Backend\api\serializers.py changed, reloading.
+INFO 2026-01-28 09:57:55,867 autoreload 14652 18088 Watching for file changes with StatReloader
+INFO 2026-01-28 09:58:00,949 autoreload 14652 18088 C:\Users\emman\GitHub\SynkUp_Backend\api\serializers.py changed, reloading.
+INFO 2026-01-28 09:58:02,033 autoreload 28640 22972 Watching for file changes with StatReloader
+INFO 2026-01-28 09:59:23,653 autoreload 28640 22972 C:\Users\emman\GitHub\SynkUp_Backend\api\serializers.py changed, reloading.
+INFO 2026-01-28 09:59:24,737 autoreload 11528 27388 Watching for file changes with StatReloader
+INFO 2026-01-28 09:59:40,768 autoreload 11528 27388 C:\Users\emman\GitHub\SynkUp_Backend\api\serializers.py changed, reloading.
+INFO 2026-01-28 09:59:41,826 autoreload 1592 26248 Watching for file changes with StatReloader
+INFO 2026-01-28 10:00:32,990 autoreload 1592 26248 C:\Users\emman\GitHub\SynkUp_Backend\api\signals\billing_signals.py changed, reloading.
+INFO 2026-01-28 10:00:34,205 autoreload 28884 10844 Watching for file changes with StatReloader
+INFO 2026-01-28 10:00:36,220 autoreload 28884 10844 C:\Users\emman\GitHub\SynkUp_Backend\api\signals\billing_signals.py changed, reloading.
+INFO 2026-01-28 10:00:37,505 autoreload 26676 5248 Watching for file changes with StatReloader
+INFO 2026-01-28 10:01:32,287 autoreload 26676 5248 C:\Users\emman\GitHub\SynkUp_Backend\api\signals\__init__.py changed, reloading.
+INFO 2026-01-28 10:01:33,367 autoreload 24584 17100 Watching for file changes with StatReloader
+INFO 2026-01-28 10:01:39,587 autoreload 24584 17100 C:\Users\emman\GitHub\SynkUp_Backend\api\signals\__init__.py changed, reloading.
+INFO 2026-01-28 10:01:40,662 autoreload 27772 26420 Watching for file changes with StatReloader
+INFO 2026-01-28 10:01:42,477 autoreload 27772 26420 C:\Users\emman\GitHub\SynkUp_Backend\api\signals\__init__.py changed, reloading.
+INFO 2026-01-28 10:01:43,442 autoreload 2772 26572 Watching for file changes with StatReloader
+INFO 2026-01-28 10:01:45,279 autoreload 2772 26572 C:\Users\emman\GitHub\SynkUp_Backend\api\signals\__init__.py changed, reloading.
+INFO 2026-01-28 10:01:46,231 autoreload 18628 24016 Watching for file changes with StatReloader
+INFO 2026-01-28 10:02:04,030 autoreload 18628 24016 C:\Users\emman\GitHub\SynkUp_Backend\api\signals\__init__.py changed, reloading.
+INFO 2026-01-28 10:02:05,171 autoreload 2956 26016 Watching for file changes with StatReloader
+INFO 2026-01-28 10:02:07,958 autoreload 2956 26016 C:\Users\emman\GitHub\SynkUp_Backend\api\signals\__init__.py changed, reloading.
+INFO 2026-01-28 10:02:08,868 autoreload 27496 23916 Watching for file changes with StatReloader
+INFO 2026-01-28 10:02:10,772 autoreload 27496 23916 C:\Users\emman\GitHub\SynkUp_Backend\api\signals\__init__.py changed, reloading.
+INFO 2026-01-28 10:02:11,727 autoreload 28192 21680 Watching for file changes with StatReloader
+INFO 2026-01-28 10:02:13,565 autoreload 28192 21680 C:\Users\emman\GitHub\SynkUp_Backend\api\signals\__init__.py changed, reloading.
+INFO 2026-01-28 10:02:14,648 autoreload 16452 1416 Watching for file changes with StatReloader
+INFO 2026-01-28 10:02:17,871 autoreload 16452 1416 C:\Users\emman\GitHub\SynkUp_Backend\api\signals\__init__.py changed, reloading.
+INFO 2026-01-28 10:02:18,830 autoreload 1632 25756 Watching for file changes with StatReloader
+INFO 2026-01-28 10:02:22,853 autoreload 1632 25756 C:\Users\emman\GitHub\SynkUp_Backend\api\signals\__init__.py changed, reloading.
+INFO 2026-01-28 10:02:23,851 autoreload 26132 10812 Watching for file changes with StatReloader
+INFO 2026-01-28 10:02:25,621 autoreload 26132 10812 C:\Users\emman\GitHub\SynkUp_Backend\api\signals\__init__.py changed, reloading.
+INFO 2026-01-28 10:02:26,590 autoreload 26944 2148 Watching for file changes with StatReloader
+INFO 2026-01-28 10:04:57,181 autoreload 26944 2148 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-28 10:04:58,280 autoreload 20592 12564 Watching for file changes with StatReloader
+INFO 2026-01-28 10:05:36,108 autoreload 20592 12564 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-28 10:05:37,227 autoreload 8216 26288 Watching for file changes with StatReloader
+INFO 2026-01-28 10:05:45,536 autoreload 8216 26288 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-28 10:05:46,458 autoreload 25444 8740 Watching for file changes with StatReloader
+INFO 2026-01-28 10:05:50,443 autoreload 25444 8740 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-28 10:05:51,461 autoreload 25628 19568 Watching for file changes with StatReloader
+INFO 2026-01-28 10:05:58,670 autoreload 25628 19568 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-28 10:05:59,802 autoreload 27048 21880 Watching for file changes with StatReloader
+INFO 2026-01-28 10:06:51,738 autoreload 27048 21880 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-28 10:06:52,698 autoreload 24920 25264 Watching for file changes with StatReloader
+INFO 2026-01-28 10:06:56,657 autoreload 24920 25264 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-28 10:06:57,722 autoreload 22156 24152 Watching for file changes with StatReloader
+INFO 2026-01-28 10:07:03,897 autoreload 22156 24152 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-28 10:07:04,912 autoreload 8204 22104 Watching for file changes with StatReloader
+INFO 2026-01-28 10:08:20,445 autoreload 8204 22104 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-28 10:08:21,584 autoreload 24328 25092 Watching for file changes with StatReloader
+INFO 2026-01-28 10:08:51,166 autoreload 24328 25092 C:\Users\emman\GitHub\SynkUp_Backend\api\views\billing_view.py changed, reloading.
+INFO 2026-01-28 10:08:52,227 autoreload 23664 28008 Watching for file changes with StatReloader
+INFO 2026-01-28 10:08:54,168 autoreload 23664 28008 C:\Users\emman\GitHub\SynkUp_Backend\api\views\billing_view.py changed, reloading.
+INFO 2026-01-28 10:08:55,644 autoreload 27196 24672 Watching for file changes with StatReloader

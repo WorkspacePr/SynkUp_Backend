@@ -50,8 +50,12 @@ from .system_models import (
     SystemConfigurations
 )
 
-# 7. Billing models (reference Organizations)
-from .billing_models import Billing
+# 7. Billing models (reference Organizations) - UPDATED
+from .billing_models import (
+    Billing,
+    OrganizationBillingStatistics,
+    BillingHistory
+)
 
 # 8. Notification models (reference Users)
 from .notification_models import Notifications
@@ -67,6 +71,9 @@ from .report_models import Reports
 
 # 12. Support models (reference Users)
 from .support_models import SupportTickets
+
+#13. Subscription models (reference Organizations)
+from .subscription_models import Subscription
 
 
 # Export all models for easy importing
@@ -105,8 +112,10 @@ __all__ = [
     'SystemHealth',
     'SystemConfigurations',
     
-    # Billing models
+    # Billing models - UPDATED
     'Billing',
+    'OrganizationBillingStatistics',
+    'BillingHistory',
     
     # Notification models
     'Notifications',
@@ -122,4 +131,8 @@ __all__ = [
     
     # Support models
     'SupportTickets',
+    
+    # Subscription models
+    'Subscription',
+
 ]
