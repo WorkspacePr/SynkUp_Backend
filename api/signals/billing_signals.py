@@ -9,7 +9,7 @@ from django.utils import timezone
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
 
-from ..models import Billing, OrganizationBillingStatistics, Organizations, Subscription
+from ..models import Billing, OrganizationBillingStatistics, Organizations, Plan
 
 
 @receiver(post_save, sender=Billing)

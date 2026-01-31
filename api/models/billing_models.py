@@ -18,7 +18,7 @@ class Billing(models.Model):
     
     # Plan as Foreign Key to Subscription model
     plan = models.ForeignKey(
-        'Subscription',
+        'Plan',
         on_delete=models.PROTECT,  # Prevent deletion if billings exist
         related_name='billings',
         help_text="Subscription plan for this billing"

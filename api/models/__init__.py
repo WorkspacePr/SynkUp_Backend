@@ -72,8 +72,8 @@ from .report_models import Reports
 # 12. Support models (reference Users)
 from .support_models import SupportTickets
 
-#13. Subscription models (reference Organizations)
-from .subscription_models import Subscription
+#13. Plan models (reference Organizations)
+from .plan_models import Plan
 
 
 # Export all models for easy importing
@@ -132,7 +132,7 @@ __all__ = [
     # Support models
     'SupportTickets',
     
-    # Subscription models
-    'Subscription',
+    # Plan models
+    'Plan',
 
 ]

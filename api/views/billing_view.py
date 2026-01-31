@@ -19,7 +19,7 @@ from ..models import (
     OrganizationUsers, 
     Organizations,
     OrganizationBillingStatistics,
-    Subscription
+    Plan
 )
 from ..serializers import BillingSerializer, BillingListSerializer, BillingCreateSerializer
 

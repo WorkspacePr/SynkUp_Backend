@@ -1628,3 +1628,339 @@ INFO 2026-01-28 10:08:51,166 autoreload 24328 25092 C:\Users\emman\GitHub\SynkUp
 INFO 2026-01-28 10:08:52,227 autoreload 23664 28008 Watching for file changes with StatReloader
 INFO 2026-01-28 10:08:54,168 autoreload 23664 28008 C:\Users\emman\GitHub\SynkUp_Backend\api\views\billing_view.py changed, reloading.
 INFO 2026-01-28 10:08:55,644 autoreload 27196 24672 Watching for file changes with StatReloader
+INFO 2026-01-30 14:30:34,031 autoreload 27196 24672 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 14:30:35,392 autoreload 24368 27456 Watching for file changes with StatReloader
+INFO 2026-01-30 15:37:14,658 autoreload 24368 27456 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 15:37:15,741 autoreload 13304 27040 Watching for file changes with StatReloader
+INFO 2026-01-30 15:48:25,386 autoreload 13304 27040 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 15:48:26,611 autoreload 28916 22884 Watching for file changes with StatReloader
+INFO 2026-01-30 15:48:35,010 autoreload 28916 22884 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:48:36,010 autoreload 12044 23600 Watching for file changes with StatReloader
+INFO 2026-01-30 15:48:39,149 autoreload 12044 23600 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:48:40,124 autoreload 10208 15488 Watching for file changes with StatReloader
+INFO 2026-01-30 15:48:47,497 autoreload 10208 15488 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:48:48,592 autoreload 21224 35804 Watching for file changes with StatReloader
+INFO 2026-01-30 15:49:12,901 autoreload 21224 35804 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 15:49:14,027 autoreload 17548 23168 Watching for file changes with StatReloader
+INFO 2026-01-30 15:49:25,392 autoreload 17548 23168 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:49:26,578 autoreload 19140 1508 Watching for file changes with StatReloader
+INFO 2026-01-30 15:53:34,004 autoreload 19140 1508 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:53:35,186 autoreload 23776 8372 Watching for file changes with StatReloader
+INFO 2026-01-30 15:54:06,840 autoreload 23776 8372 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:54:07,844 autoreload 33084 1992 Watching for file changes with StatReloader
+INFO 2026-01-30 15:54:11,794 autoreload 33084 1992 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:54:12,876 autoreload 34644 20728 Watching for file changes with StatReloader
+INFO 2026-01-30 15:54:41,717 autoreload 34644 20728 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:54:42,720 autoreload 35936 18044 Watching for file changes with StatReloader
+INFO 2026-01-30 15:54:58,568 autoreload 35936 18044 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:54:59,529 autoreload 25524 24524 Watching for file changes with StatReloader
+INFO 2026-01-30 15:55:02,731 autoreload 25524 24524 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:55:03,717 autoreload 26472 18968 Watching for file changes with StatReloader
+INFO 2026-01-30 15:55:55,326 autoreload 26472 18968 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 15:55:56,528 autoreload 20592 30356 Watching for file changes with StatReloader
+INFO 2026-01-30 15:56:02,853 autoreload 20592 30356 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:56:03,793 autoreload 30452 24540 Watching for file changes with StatReloader
+INFO 2026-01-30 15:56:09,969 autoreload 30452 24540 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:56:10,944 autoreload 21812 35820 Watching for file changes with StatReloader
+INFO 2026-01-30 15:59:13,520 autoreload 21812 35820 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:59:14,712 autoreload 30328 13204 Watching for file changes with StatReloader
+INFO 2026-01-30 15:59:17,544 autoreload 30328 13204 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:59:18,697 autoreload 31328 23940 Watching for file changes with StatReloader
+INFO 2026-01-30 15:59:23,832 autoreload 31328 23940 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:59:24,801 autoreload 25528 2364 Watching for file changes with StatReloader
+INFO 2026-01-30 15:59:44,506 autoreload 25528 2364 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:59:45,605 autoreload 12676 14976 Watching for file changes with StatReloader
+INFO 2026-01-30 15:59:48,585 autoreload 12676 14976 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 15:59:49,482 autoreload 22920 32108 Watching for file changes with StatReloader
+INFO 2026-01-30 16:00:02,873 autoreload 22920 32108 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 16:00:03,783 autoreload 26676 32524 Watching for file changes with StatReloader
+INFO 2026-01-30 16:00:09,154 autoreload 26676 32524 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 16:00:10,219 autoreload 28116 27796 Watching for file changes with StatReloader
+INFO 2026-01-30 16:00:37,481 autoreload 28116 27796 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 16:00:38,548 autoreload 27472 26072 Watching for file changes with StatReloader
+INFO 2026-01-30 16:00:54,301 autoreload 27472 26072 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 16:00:55,374 autoreload 27292 31924 Watching for file changes with StatReloader
+INFO 2026-01-30 16:00:59,492 autoreload 27292 31924 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 16:01:00,450 autoreload 28188 30740 Watching for file changes with StatReloader
+INFO 2026-01-30 16:01:08,685 autoreload 28188 30740 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 16:01:09,851 autoreload 18952 11372 Watching for file changes with StatReloader
+INFO 2026-01-30 16:01:19,233 autoreload 18952 11372 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 16:01:20,181 autoreload 29156 33472 Watching for file changes with StatReloader
+INFO 2026-01-30 16:01:43,016 autoreload 29156 33472 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 16:01:43,970 autoreload 29552 24932 Watching for file changes with StatReloader
+INFO 2026-01-30 16:02:01,601 autoreload 29552 24932 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 16:02:02,668 autoreload 29584 28716 Watching for file changes with StatReloader
+INFO 2026-01-30 16:05:01,563 autoreload 29584 28716 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 16:05:02,718 autoreload 4704 31960 Watching for file changes with StatReloader
+INFO 2026-01-30 16:05:19,400 autoreload 4704 31960 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:05:20,568 autoreload 25188 31632 Watching for file changes with StatReloader
+INFO 2026-01-30 16:05:45,544 autoreload 25188 31632 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:05:46,520 autoreload 12588 26052 Watching for file changes with StatReloader
+INFO 2026-01-30 16:06:26,280 autoreload 12588 26052 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:06:27,242 autoreload 28896 18452 Watching for file changes with StatReloader
+INFO 2026-01-30 16:06:30,198 autoreload 28896 18452 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:06:31,220 autoreload 29588 31024 Watching for file changes with StatReloader
+INFO 2026-01-30 16:06:35,134 autoreload 29588 31024 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:06:36,063 autoreload 9436 8664 Watching for file changes with StatReloader
+INFO 2026-01-30 16:06:39,004 autoreload 9436 8664 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:06:40,037 autoreload 17532 29952 Watching for file changes with StatReloader
+INFO 2026-01-30 16:07:07,247 autoreload 17532 29952 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 16:07:08,431 autoreload 26232 19064 Watching for file changes with StatReloader
+INFO 2026-01-30 16:07:16,663 autoreload 26232 19064 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:07:17,727 autoreload 20076 17760 Watching for file changes with StatReloader
+INFO 2026-01-30 16:07:34,209 autoreload 20076 17760 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:07:35,218 autoreload 4944 33312 Watching for file changes with StatReloader
+INFO 2026-01-30 16:07:38,411 autoreload 4944 33312 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:07:39,376 autoreload 23228 25616 Watching for file changes with StatReloader
+INFO 2026-01-30 16:07:49,578 autoreload 23228 25616 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:07:50,478 autoreload 28624 35336 Watching for file changes with StatReloader
+INFO 2026-01-30 16:07:53,542 autoreload 28624 35336 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:07:54,596 autoreload 32680 24396 Watching for file changes with StatReloader
+INFO 2026-01-30 16:07:59,703 autoreload 32680 24396 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:08:00,633 autoreload 16332 4056 Watching for file changes with StatReloader
+INFO 2026-01-30 16:08:08,846 autoreload 16332 4056 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 16:08:09,847 autoreload 1884 27128 Watching for file changes with StatReloader
+INFO 2026-01-30 16:08:15,064 autoreload 1884 27128 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:08:16,128 autoreload 27628 25548 Watching for file changes with StatReloader
+INFO 2026-01-30 16:10:47,831 autoreload 27628 25548 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:10:48,871 autoreload 30028 4380 Watching for file changes with StatReloader
+INFO 2026-01-30 16:11:10,720 autoreload 30028 4380 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 16:11:12,011 autoreload 30816 32340 Watching for file changes with StatReloader
+INFO 2026-01-30 16:11:17,045 autoreload 30816 32340 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:11:18,111 autoreload 28248 27184 Watching for file changes with StatReloader
+INFO 2026-01-30 16:11:25,379 autoreload 28248 27184 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:11:26,308 autoreload 30152 34600 Watching for file changes with StatReloader
+INFO 2026-01-30 16:11:41,745 autoreload 30152 34600 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:11:42,758 autoreload 18648 828 Watching for file changes with StatReloader
+INFO 2026-01-30 16:14:12,028 autoreload 18648 828 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:14:13,313 autoreload 3184 2896 Watching for file changes with StatReloader
+INFO 2026-01-30 16:15:26,012 autoreload 3184 2896 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0002_modules_and_system.py changed, reloading.
+INFO 2026-01-30 16:15:26,980 autoreload 29324 24580 Watching for file changes with StatReloader
+INFO 2026-01-30 16:15:34,052 autoreload 29324 24580 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:15:34,978 autoreload 21488 34552 Watching for file changes with StatReloader
+INFO 2026-01-30 16:16:14,956 autoreload 21488 34552 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:16:15,962 autoreload 10052 35424 Watching for file changes with StatReloader
+INFO 2026-01-30 16:16:18,795 autoreload 10052 35424 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:16:19,730 autoreload 17636 34792 Watching for file changes with StatReloader
+INFO 2026-01-30 16:16:23,700 autoreload 17636 34792 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:16:24,611 autoreload 18228 34740 Watching for file changes with StatReloader
+INFO 2026-01-30 16:16:32,663 autoreload 18228 34740 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:16:33,585 autoreload 18932 17940 Watching for file changes with StatReloader
+INFO 2026-01-30 16:16:36,417 autoreload 18932 17940 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:16:37,329 autoreload 32924 30640 Watching for file changes with StatReloader
+INFO 2026-01-30 16:16:42,245 autoreload 32924 30640 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:16:43,251 autoreload 10956 16724 Watching for file changes with StatReloader
+INFO 2026-01-30 16:17:07,176 autoreload 10956 16724 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:17:08,568 autoreload 31800 26652 Watching for file changes with StatReloader
+INFO 2026-01-30 16:17:12,444 autoreload 31800 26652 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:17:13,487 autoreload 23532 32700 Watching for file changes with StatReloader
+INFO 2026-01-30 16:17:16,662 autoreload 23532 32700 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:17:17,647 autoreload 34764 19932 Watching for file changes with StatReloader
+INFO 2026-01-30 16:17:43,096 autoreload 34764 19932 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:17:44,084 autoreload 5464 35676 Watching for file changes with StatReloader
+INFO 2026-01-30 16:18:27,166 autoreload 5464 35676 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 16:18:28,313 autoreload 10592 25860 Watching for file changes with StatReloader
+INFO 2026-01-30 16:18:34,832 autoreload 10592 25860 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:18:35,746 autoreload 16248 18416 Watching for file changes with StatReloader
+INFO 2026-01-30 16:19:10,255 autoreload 16248 18416 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:19:11,232 autoreload 25392 31560 Watching for file changes with StatReloader
+INFO 2026-01-30 16:19:14,254 autoreload 25392 31560 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:19:15,198 autoreload 33804 32360 Watching for file changes with StatReloader
+INFO 2026-01-30 16:19:20,268 autoreload 33804 32360 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:19:21,237 autoreload 17548 29576 Watching for file changes with StatReloader
+INFO 2026-01-30 16:19:50,662 autoreload 17548 29576 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:19:51,712 autoreload 24904 34684 Watching for file changes with StatReloader
+INFO 2026-01-30 16:20:01,121 autoreload 24904 34684 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:20:02,277 autoreload 30328 30380 Watching for file changes with StatReloader
+INFO 2026-01-30 16:20:57,278 autoreload 30328 30380 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 16:20:58,332 autoreload 9268 22912 Watching for file changes with StatReloader
+INFO 2026-01-30 16:21:05,813 autoreload 9268 22912 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:21:06,946 autoreload 33160 33520 Watching for file changes with StatReloader
+INFO 2026-01-30 16:24:00,453 autoreload 33160 33520 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:24:01,488 autoreload 35816 24224 Watching for file changes with StatReloader
+INFO 2026-01-30 16:24:05,512 autoreload 35816 24224 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:24:06,485 autoreload 30288 26572 Watching for file changes with StatReloader
+INFO 2026-01-30 16:24:09,696 autoreload 30288 26572 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:24:10,623 autoreload 32268 22872 Watching for file changes with StatReloader
+INFO 2026-01-30 16:24:13,488 autoreload 32268 22872 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 16:24:14,661 autoreload 21088 17288 Watching for file changes with StatReloader
+INFO 2026-01-30 16:31:13,363 autoreload 21088 17288 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 16:31:14,514 autoreload 34500 15156 Watching for file changes with StatReloader
+INFO 2026-01-30 16:31:20,665 autoreload 34500 15156 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0004_subscriptions.py changed, reloading.
+INFO 2026-01-30 16:31:21,864 autoreload 8292 31092 Watching for file changes with StatReloader
+INFO 2026-01-30 16:31:48,198 autoreload 8292 31092 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0004_subscriptions.py changed, reloading.
+INFO 2026-01-30 16:31:49,168 autoreload 34256 15640 Watching for file changes with StatReloader
+INFO 2026-01-30 16:31:58,430 autoreload 34256 15640 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0004_subscriptions.py changed, reloading.
+INFO 2026-01-30 16:31:59,357 autoreload 4292 29568 Watching for file changes with StatReloader
+INFO 2026-01-30 16:32:17,197 autoreload 4292 29568 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0004_subscriptions.py changed, reloading.
+INFO 2026-01-30 16:32:18,338 autoreload 7252 10644 Watching for file changes with StatReloader
+INFO 2026-01-30 16:32:26,677 autoreload 7252 10644 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0004_subscriptions.py changed, reloading.
+INFO 2026-01-30 16:32:27,744 autoreload 22920 29808 Watching for file changes with StatReloader
+INFO 2026-01-30 16:32:37,155 autoreload 22920 29808 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0004_subscriptions.py changed, reloading.
+INFO 2026-01-30 16:32:38,154 autoreload 23748 25984 Watching for file changes with StatReloader
+INFO 2026-01-30 16:32:52,881 autoreload 23748 25984 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0004_subscriptions.py changed, reloading.
+INFO 2026-01-30 16:32:53,879 autoreload 15756 36812 Watching for file changes with StatReloader
+INFO 2026-01-30 16:32:58,996 autoreload 15756 36812 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0004_subscriptions.py changed, reloading.
+INFO 2026-01-30 16:33:00,051 autoreload 12704 34576 Watching for file changes with StatReloader
+INFO 2026-01-30 16:36:29,137 autoreload 12704 34576 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 16:36:30,325 autoreload 34416 2512 Watching for file changes with StatReloader
+INFO 2026-01-30 16:36:34,480 autoreload 34416 2512 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0005_billing.py changed, reloading.
+INFO 2026-01-30 16:36:35,875 autoreload 7700 22748 Watching for file changes with StatReloader
+INFO 2026-01-30 16:37:03,253 autoreload 7700 22748 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0005_billing.py changed, reloading.
+INFO 2026-01-30 16:37:04,497 autoreload 29808 3880 Watching for file changes with StatReloader
+INFO 2026-01-30 16:37:09,630 autoreload 29808 3880 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0005_billing.py changed, reloading.
+INFO 2026-01-30 16:37:10,794 autoreload 27924 17280 Watching for file changes with StatReloader
+INFO 2026-01-30 16:37:16,072 autoreload 27924 17280 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0005_billing.py changed, reloading.
+INFO 2026-01-30 16:37:17,047 autoreload 16252 27008 Watching for file changes with StatReloader
+INFO 2026-01-30 16:37:21,861 autoreload 16252 27008 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0005_billing.py changed, reloading.
+INFO 2026-01-30 16:37:23,171 autoreload 19732 18636 Watching for file changes with StatReloader
+INFO 2026-01-30 16:37:30,642 autoreload 19732 18636 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0005_billing.py changed, reloading.
+INFO 2026-01-30 16:37:31,595 autoreload 36504 4520 Watching for file changes with StatReloader
+INFO 2026-01-30 16:37:51,297 autoreload 36504 4520 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0005_billing.py changed, reloading.
+INFO 2026-01-30 16:37:52,271 autoreload 2812 21704 Watching for file changes with StatReloader
+INFO 2026-01-30 16:38:49,052 autoreload 2812 21704 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 16:38:50,273 autoreload 11540 15828 Watching for file changes with StatReloader
+INFO 2026-01-30 16:38:56,321 autoreload 11540 15828 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0005_billing.py changed, reloading.
+INFO 2026-01-30 16:38:57,397 autoreload 10688 24964 Watching for file changes with StatReloader
+INFO 2026-01-30 16:39:20,517 autoreload 10688 24964 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 16:39:21,454 autoreload 3764 18456 Watching for file changes with StatReloader
+INFO 2026-01-30 16:39:38,354 autoreload 3764 18456 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 16:39:39,469 autoreload 17452 22452 Watching for file changes with StatReloader
+INFO 2026-01-30 16:39:52,017 autoreload 17452 22452 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0005_billing.py changed, reloading.
+INFO 2026-01-30 16:39:53,103 autoreload 36700 19896 Watching for file changes with StatReloader
+INFO 2026-01-30 16:40:11,689 autoreload 36700 19896 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0005_billing.py changed, reloading.
+INFO 2026-01-30 16:40:12,652 autoreload 18112 35348 Watching for file changes with StatReloader
+INFO 2026-01-30 16:40:17,805 autoreload 18112 35348 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0005_billing.py changed, reloading.
+INFO 2026-01-30 16:40:18,830 autoreload 6780 15328 Watching for file changes with StatReloader
+INFO 2026-01-30 16:42:14,575 autoreload 6780 15328 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 16:42:15,643 autoreload 36676 31440 Watching for file changes with StatReloader
+INFO 2026-01-30 16:53:15,688 autoreload 36676 31440 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 16:53:16,902 autoreload 20128 29048 Watching for file changes with StatReloader
+INFO 2026-01-30 16:53:25,585 autoreload 20128 29048 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 16:53:26,640 autoreload 32656 31120 Watching for file changes with StatReloader
+INFO 2026-01-30 17:21:25,364 autoreload 32656 31120 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_core.py changed, reloading.
+INFO 2026-01-30 17:21:25,979 autoreload 21088 22652 Watching for file changes with StatReloader
+INFO 2026-01-30 17:21:50,281 autoreload 21088 22652 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0006_auth_ops.py changed, reloading.
+INFO 2026-01-30 17:21:50,844 autoreload 28816 5872 Watching for file changes with StatReloader
+INFO 2026-01-30 17:21:56,464 autoreload 28816 5872 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0006_auth_ops.py changed, reloading.
+INFO 2026-01-30 17:21:57,118 autoreload 8804 33868 Watching for file changes with StatReloader
+INFO 2026-01-30 17:23:00,758 autoreload 8804 33868 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:23:01,412 autoreload 17804 26076 Watching for file changes with StatReloader
+INFO 2026-01-30 17:23:09,281 autoreload 17804 26076 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0006_auth_ops.py changed, reloading.
+INFO 2026-01-30 17:23:09,914 autoreload 36836 29396 Watching for file changes with StatReloader
+INFO 2026-01-30 17:23:38,328 autoreload 36836 29396 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0006_auth_ops.py changed, reloading.
+INFO 2026-01-30 17:23:38,886 autoreload 17992 18380 Watching for file changes with StatReloader
+INFO 2026-01-30 17:24:14,585 autoreload 17992 18380 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:24:15,195 autoreload 23332 23168 Watching for file changes with StatReloader
+INFO 2026-01-30 17:24:26,244 autoreload 23332 23168 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0006_auth_ops.py changed, reloading.
+INFO 2026-01-30 17:24:26,819 autoreload 32148 18196 Watching for file changes with StatReloader
+INFO 2026-01-30 17:24:51,258 autoreload 32148 18196 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:24:51,954 autoreload 22652 21288 Watching for file changes with StatReloader
+INFO 2026-01-30 17:24:58,819 autoreload 22652 21288 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0006_auth_ops.py changed, reloading.
+INFO 2026-01-30 17:24:59,469 autoreload 27624 33996 Watching for file changes with StatReloader
+INFO 2026-01-30 17:25:13,504 autoreload 27624 33996 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0006_auth_ops.py changed, reloading.
+INFO 2026-01-30 17:25:14,061 autoreload 11028 26172 Watching for file changes with StatReloader
+INFO 2026-01-30 17:25:17,769 autoreload 11028 26172 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0006_auth_ops.py changed, reloading.
+INFO 2026-01-30 17:25:18,392 autoreload 2388 27248 Watching for file changes with StatReloader
+INFO 2026-01-30 17:30:56,839 autoreload 2388 27248 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:30:57,498 autoreload 17216 29896 Watching for file changes with StatReloader
+INFO 2026-01-30 17:31:07,260 autoreload 17216 29896 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:31:07,859 autoreload 24920 10076 Watching for file changes with StatReloader
+INFO 2026-01-30 17:31:13,645 autoreload 24920 10076 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:31:14,223 autoreload 24708 1852 Watching for file changes with StatReloader
+INFO 2026-01-30 17:32:33,484 autoreload 24708 1852 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:32:34,113 autoreload 29476 1168 Watching for file changes with StatReloader
+INFO 2026-01-30 17:32:40,920 autoreload 29476 1168 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0007_activity_logs_and_notifications.py changed, reloading.
+INFO 2026-01-30 17:32:41,464 autoreload 28564 18392 Watching for file changes with StatReloader
+INFO 2026-01-30 17:33:00,622 autoreload 28564 18392 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0007_activity_logs_and_notifications.py changed, reloading.
+INFO 2026-01-30 17:33:01,523 autoreload 29892 29544 Watching for file changes with StatReloader
+INFO 2026-01-30 17:33:49,613 autoreload 29892 29544 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:33:50,428 autoreload 17704 12012 Watching for file changes with StatReloader
+INFO 2026-01-30 17:34:01,282 autoreload 17704 12012 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0008_invitations.py changed, reloading.
+INFO 2026-01-30 17:34:01,867 autoreload 340 34244 Watching for file changes with StatReloader
+INFO 2026-01-30 17:34:14,781 autoreload 340 34244 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0008_invitations.py changed, reloading.
+INFO 2026-01-30 17:34:15,336 autoreload 29348 29916 Watching for file changes with StatReloader
+INFO 2026-01-30 17:34:24,050 autoreload 29348 29916 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0008_invitations.py changed, reloading.
+INFO 2026-01-30 17:34:24,631 autoreload 33520 34236 Watching for file changes with StatReloader
+INFO 2026-01-30 17:35:37,714 autoreload 33520 34236 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:35:38,414 autoreload 35636 27420 Watching for file changes with StatReloader
+INFO 2026-01-30 17:35:43,207 autoreload 35636 27420 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 17:35:43,768 autoreload 21152 34940 Watching for file changes with StatReloader
+INFO 2026-01-30 17:35:52,613 autoreload 21152 34940 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 17:35:53,266 autoreload 8648 30680 Watching for file changes with StatReloader
+INFO 2026-01-30 17:35:58,973 autoreload 8648 30680 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 17:35:59,617 autoreload 26148 2192 Watching for file changes with StatReloader
+INFO 2026-01-30 17:36:11,541 autoreload 26148 2192 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 17:36:12,061 autoreload 35656 23832 Watching for file changes with StatReloader
+INFO 2026-01-30 17:36:47,817 autoreload 35656 23832 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:36:48,465 autoreload 24616 21692 Watching for file changes with StatReloader
+INFO 2026-01-30 17:37:31,501 autoreload 24616 21692 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 17:37:32,080 autoreload 18988 17948 Watching for file changes with StatReloader
+INFO 2026-01-30 17:37:44,982 autoreload 18988 17948 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0010_support.py changed, reloading.
+INFO 2026-01-30 17:37:45,518 autoreload 19124 18764 Watching for file changes with StatReloader
+INFO 2026-01-30 17:38:18,033 autoreload 19124 18764 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0010_support.py changed, reloading.
+INFO 2026-01-30 17:38:18,609 autoreload 9632 23512 Watching for file changes with StatReloader
+INFO 2026-01-30 17:38:21,415 autoreload 9632 23512 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0010_support.py changed, reloading.
+INFO 2026-01-30 17:38:21,974 autoreload 34648 18004 Watching for file changes with StatReloader
+INFO 2026-01-30 17:38:57,801 autoreload 34648 18004 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:38:58,437 autoreload 30608 21612 Watching for file changes with StatReloader
+INFO 2026-01-30 17:39:04,153 autoreload 30608 21612 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 17:39:04,696 autoreload 26432 25112 Watching for file changes with StatReloader
+INFO 2026-01-30 17:39:09,463 autoreload 26432 25112 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 17:39:10,010 autoreload 11148 36000 Watching for file changes with StatReloader
+INFO 2026-01-30 17:39:19,782 autoreload 11148 36000 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 17:39:20,349 autoreload 32572 35020 Watching for file changes with StatReloader
+INFO 2026-01-30 17:40:42,384 autoreload 32572 35020 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:40:43,813 autoreload 28668 22916 Watching for file changes with StatReloader
+INFO 2026-01-30 17:42:49,381 autoreload 28668 22916 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:42:50,426 autoreload 23900 18252 Watching for file changes with StatReloader
+INFO 2026-01-30 17:46:06,825 autoreload 23900 18252 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0001_initial.py changed, reloading.
+INFO 2026-01-30 17:46:08,048 autoreload 12280 20300 Watching for file changes with StatReloader
+INFO 2026-01-30 17:46:29,428 autoreload 12280 20300 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0003_organizations.py changed, reloading.
+INFO 2026-01-30 17:46:30,447 autoreload 4240 32740 Watching for file changes with StatReloader
+INFO 2026-01-30 18:04:15,199 autoreload 4240 32740 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0008_invitations.py changed, reloading.
+INFO 2026-01-30 18:04:16,186 autoreload 28644 12072 Watching for file changes with StatReloader
+INFO 2026-01-30 18:04:19,103 autoreload 28644 12072 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0008_invitations.py changed, reloading.
+INFO 2026-01-30 18:04:20,066 autoreload 2484 20644 Watching for file changes with StatReloader
+INFO 2026-01-30 18:04:24,082 autoreload 2484 20644 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0008_invitations.py changed, reloading.
+INFO 2026-01-30 18:04:24,959 autoreload 36460 18344 Watching for file changes with StatReloader
+INFO 2026-01-30 18:04:31,984 autoreload 36460 18344 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0008_invitations.py changed, reloading.
+INFO 2026-01-30 18:04:32,923 autoreload 18372 34180 Watching for file changes with StatReloader
+INFO 2026-01-30 18:04:35,783 autoreload 18372 34180 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0008_invitations.py changed, reloading.
+INFO 2026-01-30 18:04:36,766 autoreload 24540 31060 Watching for file changes with StatReloader
+INFO 2026-01-30 18:04:43,957 autoreload 24540 31060 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0008_invitations.py changed, reloading.
+INFO 2026-01-30 18:04:44,989 autoreload 10320 26408 Watching for file changes with StatReloader
+INFO 2026-01-30 18:04:48,832 autoreload 10320 26408 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0008_invitations.py changed, reloading.
+INFO 2026-01-30 18:04:49,900 autoreload 31096 18068 Watching for file changes with StatReloader
+INFO 2026-01-30 18:05:45,949 autoreload 31096 18068 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 18:05:46,966 autoreload 18180 12592 Watching for file changes with StatReloader
+INFO 2026-01-30 18:05:58,303 autoreload 18180 12592 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 18:05:59,225 autoreload 26236 26156 Watching for file changes with StatReloader
+INFO 2026-01-30 18:06:08,384 autoreload 26236 26156 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 18:06:09,380 autoreload 23952 8400 Watching for file changes with StatReloader
+INFO 2026-01-30 18:06:12,257 autoreload 23952 8400 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 18:06:13,199 autoreload 35048 26576 Watching for file changes with StatReloader
+INFO 2026-01-30 18:10:56,870 autoreload 35048 26576 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0006_auth_ops.py changed, reloading.
+INFO 2026-01-30 18:10:58,044 autoreload 30392 33328 Watching for file changes with StatReloader
+INFO 2026-01-30 18:11:28,868 autoreload 30392 33328 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0008_invitations.py changed, reloading.
+INFO 2026-01-30 18:11:29,823 autoreload 18324 21432 Watching for file changes with StatReloader
+INFO 2026-01-30 18:11:32,672 autoreload 18324 21432 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0008_invitations.py changed, reloading.
+INFO 2026-01-30 18:11:33,724 autoreload 30936 36792 Watching for file changes with StatReloader
+INFO 2026-01-30 18:11:39,730 autoreload 30936 36792 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0008_invitations.py changed, reloading.
+INFO 2026-01-30 18:11:40,666 autoreload 10284 27328 Watching for file changes with StatReloader
+INFO 2026-01-30 18:12:17,735 autoreload 10284 27328 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 18:12:18,733 autoreload 32792 35512 Watching for file changes with StatReloader
+INFO 2026-01-30 18:12:23,937 autoreload 32792 35512 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0009_reports.py changed, reloading.
+INFO 2026-01-30 18:12:25,033 autoreload 23836 35440 Watching for file changes with StatReloader
+INFO 2026-01-30 18:12:44,018 autoreload 23836 35440 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0010_support.py changed, reloading.
+INFO 2026-01-30 18:12:45,177 autoreload 25676 28352 Watching for file changes with StatReloader
+INFO 2026-01-30 18:13:05,138 autoreload 25676 28352 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0011_settings.py changed, reloading.
+INFO 2026-01-30 18:13:06,420 autoreload 9556 27484 Watching for file changes with StatReloader
+INFO 2026-01-30 18:16:10,973 autoreload 9556 27484 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0007_activity_logs_and_notifications.py changed, reloading.
+INFO 2026-01-30 18:16:11,926 autoreload 2528 28380 Watching for file changes with StatReloader
+INFO 2026-01-30 18:22:31,576 autoreload 2528 28380 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0006_auth_ops.py changed, reloading.
+INFO 2026-01-30 18:22:32,633 autoreload 30868 10180 Watching for file changes with StatReloader
+INFO 2026-01-30 18:22:36,881 autoreload 30868 10180 C:\Users\emman\GitHub\SynkUp_Backend\api\migrations\0006_auth_ops.py changed, reloading.
+INFO 2026-01-30 18:22:37,955 autoreload 31136 34252 Watching for file changes with StatReloader
+INFO 2026-01-30 19:29:45,005 autoreload 27912 36672 Watching for file changes with StatReloader
+INFO 2026-01-30 19:29:54,752 autoreload 31068 28472 Watching for file changes with StatReloader

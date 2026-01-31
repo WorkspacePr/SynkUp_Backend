@@ -133,7 +133,7 @@ class RolePermissionSerializer(serializers.ModelSerializer):
         model = RolePermissions
         fields = '__all__'
 
-class SubscriptionSerializer(serializers.ModelSerializer):
+class PlanSerializer(serializers.ModelSerializer):
     """Serializer for subscription plans"""
     
     can_suspend = serializers.SerializerMethodField()
@@ -141,7 +141,7 @@ class SubscriptionSerializer(serializers.ModelSerializer):
     status_display = serializers.SerializerMethodField()
     
     class Meta:
-        model = Subscription
+        model = Plan
         fields = [
             'plan',
             'amount_monthly',
@@ -169,11 +169,11 @@ class SubscriptionSerializer(serializers.ModelSerializer):
         return "Active" if obj.is_active else "Suspended"
 
 
-class SubscriptionCreateSerializer(serializers.ModelSerializer):
+class PlanCreateSerializer(serializers.ModelSerializer):
     """Serializer for creating new subscription plans"""
     
     class Meta:
-        model = Subscription
+        model = Plan
         fields = [
             'plan',
             'amount_monthly',
@@ -199,13 +199,13 @@ class SubscriptionCreateSerializer(serializers.ModelSerializer):
         
         return data
 
-class SubscriptionListSerializer(serializers.ModelSerializer):
+class PlanListSerializer(serializers.ModelSerializer):
     """Simplified serializer for listing plans"""
     
     status_display = serializers.SerializerMethodField()
     
     class Meta:
-        model = Subscription
+        model = Plan
         fields = [
             'plan',
             'amount_monthly',

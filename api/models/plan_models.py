@@ -5,7 +5,7 @@ Manages subscription plans and pricing
 from django.db import models
 
 
-class Subscription(models.Model):
+class Plan(models.Model):
     """
     Subscription plans with pricing tiers
     Tracks organization count per plan
@@ -43,7 +43,7 @@ class Subscription(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
-        db_table = 'subscriptions'
+        db_table = 'plans'
         verbose_name = 'Subscription Plan'
         verbose_name_plural = 'Subscription Plans'
         ordering = ['plan']
