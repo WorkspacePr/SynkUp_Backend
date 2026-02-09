@@ -1488,3 +1488,6 @@ WARNING 2026-01-13 23:54:35,394 log 18388 6576 Bad Request: /api/auth/login/veri
 WARNING 2026-01-13 23:57:09,704 log 18388 12552 Bad Request: /api/auth/register/
 INFO 2026-01-14 00:01:18,894 autoreload 18388 10460 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.
 INFO 2026-01-14 00:01:29,883 autoreload 13816 24948 Watching for file changes with StatReloader
+INFO 2026-01-14 19:58:50,712 autoreload 13816 24948 C:\Users\User\SyncUp\api\urls.py changed, reloading.
+INFO 2026-01-14 20:00:16,408 autoreload 21776 10760 Watching for file changes with StatReloader
+INFO 2026-01-17 13:07:23,343 autoreload 19024 20572 Watching for file changes with StatReloader
