@@ -70,6 +70,9 @@ from .security_view import (
     LoginSessionViewSet
 )
 
+# Plan views
+from .plan_view import PlanViewSet
+
 # This makes all views available when someone does:
 # from api.views import register_user, UserViewSet, etc.
 __all__ = [
@@ -126,4 +129,7 @@ __all__ = [
     # Security
     'TwoFactorAuthViewSet',
     'LoginSessionViewSet',
+    
+    # Plans
+    'PlanViewSet',
 ]

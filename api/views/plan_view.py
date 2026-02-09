@@ -1,0 +1,271 @@
+"""
+Plan Views
+Handles subscription plans and pricing
+"""
+
+from rest_framework import viewsets, status
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.permissions import IsAuthenticated
+# from django.db.models import Q
+
+from ..models import Plan, Billing
+from ..serializers import PlanSerializer
+
+
+class PlanViewSet(viewsets.ModelViewSet):
+    """
+    ViewSet for managing subscription plans
+
+    Provides:
+    - List/Create/Update/Delete subscription plans
+    - Toggle plan active status (suspend/activate)
+    - Plan statistics and organization counts
+    """
+
+    queryset = Plan.objects.all()
+    serializer_class = PlanSerializer
+    permission_classes = [IsAuthenticated]
+    lookup_field = "plan"  # Use plan name as lookup instead of ID
+
+    def get_queryset(self):
+        """
+        Optionally filter by active status
+        Query params:
+        - active: true/false (optional)
+        """
+        queryset = Plan.objects.all()
+
+        active_filter = self.request.query_params.get("active", None)
+        if active_filter is not None:
+            is_active = active_filter.lower() == "true"
+            queryset = queryset.filter(is_active=is_active)
+
+        return queryset
+
+    @action(detail=True, methods=["post"])
+    def toggle_status(self, request, plan=None):
+        """
+        Toggle plan active status (suspend/activate)
+
+        Can only suspend if organization_count is 0
+        Can activate anytime
+        """
+        plan_obj  = self.get_object()
+
+        # If trying to suspend (is_active=True -> False)
+        if plan_obj.is_active:
+            # Check if can suspend
+            if not plan_obj.can_suspend():
+                return Response(
+                    {
+                        "error": f"Cannot suspend plan. {plan_obj.organization_count} organizations are still using this plan.",
+                        "organization_count": plan_obj.organization_count,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            plan_obj.is_active = False
+            plan_obj.save()
+
+            return Response(
+                {
+                    "message": f"{plan_obj.plan.title()} plan suspended successfully",
+                    "plan": plan_obj.plan,
+                    "is_active": plan_obj.is_active,
+                }
+            )
+
+        # If activating (is_active=False -> True)
+        else:
+            plan_obj.is_active = True
+            plan_obj.save()
+
+            return Response(
+                {
+                    "message": f"{plan_obj.plan.title()} plan activated successfully",
+                    "plan": plan_obj.plan,
+                    "is_active": plan_obj.is_active,
+                }
+            )
+
+    def destroy(self, request, *args, **kwargs):
+        """
+        Delete a subscription plan
+
+        Can only delete if organization_count is 0
+        """
+        plan = self.get_object()
+
+        # Check if can delete
+        if not plan.can_delete():
+            return Response(
+                {
+                    "error": f"Cannot delete plan. {plan.organization_count} organizations are still using this plan.",
+                    "organization_count": plan.organization_count,
+                    "suggestion": "Please move all organizations to another plan before deleting.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        plan_name = plan.plan
+        plan.delete()
+
+        return Response(
+            {"message": f"{plan_name.title()} plan deleted successfully"},
+            status=status.HTTP_204_NO_CONTENT,
+        )
+
+    @action(detail=True, methods=["get"])
+    def organizations(self, request, plan=None):
+        """
+        Get list of organizations subscribed to this plan
+
+        Returns:
+        - Organization details
+        - Billing status
+        """
+        plan = self.get_object()
+
+        # Get all billings for this plan
+        billings = (
+            Billing.objects.filter(plan=plan)
+            .select_related("organization")
+            .order_by("-billing_date_dt")
+        )
+
+        # Get unique organizations (latest billing per org)
+        seen_orgs = set()
+        org_list = []
+
+        for billing in billings:
+            if billing.organization.organization_id not in seen_orgs:
+                seen_orgs.add(billing.organization.organization_id)
+                org_list.append(
+                    {
+                        "organization_id": billing.organization.organization_id,
+                        "organization_name": billing.organization.name,
+                        "payment_status": billing.payment_status,
+                        "billing_cycle": billing.billing_cycle,
+                        "last_payment_date": billing.last_payment_date,
+                        "next_billing_date": billing.next_billing_date,
+                        "amount": float(billing.amount) if billing.amount else 0,
+                    }
+                )
+
+        return Response(
+            {
+                "plan": plan.plan,
+                "organization_count": plan.organization_count,
+                "organizations": org_list,
+            }
+        )
+
+    @action(detail=False, methods=["get"])
+    def statistics(self, request):
+        """
+        Get statistics across all subscription plans
+
+        Returns:
+        - Total plans
+        - Active plans
+        - Suspended plans
+        - Total organizations across all plans
+        - Revenue by plan
+        """
+        all_plans = Plan.objects.all()
+
+        total_plans = all_plans.count()
+        active_plans = all_plans.filter(is_active=True).count()
+        suspended_plans = all_plans.filter(is_active=False).count()
+        total_organizations = sum(plan.organization_count for plan in all_plans)
+
+        # Revenue breakdown by plan
+        revenue_breakdown = []
+        for plan in all_plans:
+            # Get total revenue from paid billings for this plan
+            paid_billings = Billing.objects.filter(plan=plan, payment_status="paid")
+
+            monthly_revenue = sum(
+                float(b.amount)
+                for b in paid_billings.filter(billing_cycle="monthly")
+                if b.amount
+            )
+            yearly_revenue = sum(
+                float(b.amount)
+                for b in paid_billings.filter(billing_cycle="yearly")
+                if b.amount
+            )
+
+            revenue_breakdown.append(
+                {
+                    "plan": plan.plan,
+                    "is_active": plan.is_active,
+                    "organization_count": plan.organization_count,
+                    "monthly_revenue": monthly_revenue,
+                    "yearly_revenue": yearly_revenue,
+                    "total_revenue": monthly_revenue + yearly_revenue,
+                    "amount_monthly": float(plan.amount_monthly),
+                    "amount_yearly": float(plan.amount_yearly),
+                }
+            )
+
+        return Response(
+            {
+                "total_plans": total_plans,
+                "active_plans": active_plans,
+                "suspended_plans": suspended_plans,
+                "total_organizations": total_organizations,
+                "revenue_breakdown": revenue_breakdown,
+            }
+        )
+
+    @action(detail=True, methods=["post"])
+    def update_pricing(self, request, plan=None):
+        """
+        Update pricing for a subscription plan
+
+        Body params:
+        - amount_monthly: New monthly price (optional)
+        - amount_yearly: New yearly price (optional)
+        """
+        plan = self.get_object()
+
+        amount_monthly = request.data.get("amount_monthly")
+        amount_yearly = request.data.get("amount_yearly")
+
+        if not amount_monthly and not amount_yearly:
+            return Response(
+                {
+                    "error": "At least one of amount_monthly or amount_yearly is required"
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Update pricing
+        if amount_monthly:
+            plan.amount_monthly = amount_monthly
+
+        if amount_yearly:
+            plan.amount_yearly = amount_yearly
+
+        plan.save()
+
+        return Response(
+            {
+                "message": f"Pricing updated for {plan.plan.title()} plan",
+                "plan": plan.plan,
+                "amount_monthly": float(plan.amount_monthly),
+                "amount_yearly": float(plan.amount_yearly),
+            }
+        )
+
+    @action(detail=False, methods=["get"])
+    def active_plans(self, request):
+        """
+        Get only active subscription plans
+        Useful for displaying available plans to users
+        """
+        active_plans = Plan.objects.filter(is_active=True)
+        serializer = self.get_serializer(active_plans, many=True)
+        return Response(serializer.data)
