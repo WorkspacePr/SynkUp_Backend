@@ -2,6 +2,8 @@ from rest_framework import serializers
 from .models import *
 from django.contrib.auth import authenticate
 from django.utils import timezone
+from datetime import datetime
+from dateutil.relativedelta import relativedelta
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -131,16 +133,270 @@ class RolePermissionSerializer(serializers.ModelSerializer):
         model = RolePermissions
         fields = '__all__'
 
+class PlanSerializer(serializers.ModelSerializer):
+    """Serializer for subscription plans"""
+    
+    can_suspend = serializers.SerializerMethodField()
+    can_delete = serializers.SerializerMethodField()
+    status_display = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Plan
+        fields = [
+            'plan',
+            'amount_monthly',
+            'amount_yearly',
+            'organization_count',
+            'is_active',
+            'status_display',
+            'can_suspend',
+            'can_delete',
+            'created_at',
+            'updated_at'
+        ]
+        read_only_fields = ['organization_count', 'created_at', 'updated_at']
+    
+    def get_can_suspend(self, obj):
+        """Check if plan can be suspended"""
+        return obj.can_suspend()
+    
+    def get_can_delete(self, obj):
+        """Check if plan can be deleted"""
+        return obj.can_delete()
+    
+    def get_status_display(self, obj):
+        """Get human-readable status"""
+        return "Active" if obj.is_active else "Suspended"
 
+
+class PlanCreateSerializer(serializers.ModelSerializer):
+    """Serializer for creating new subscription plans"""
+    
+    class Meta:
+        model = Plan
+        fields = [
+            'plan',
+            'amount_monthly',
+            'amount_yearly',
+            'is_active'
+        ]
+    
+    def validate_plan(self, value):
+        """Ensure plan name is lowercase and unique"""
+        return value.lower()
+    
+    def validate(self, data):
+        """Validate pricing"""
+        if data.get('amount_monthly', 0) <= 0:
+            raise serializers.ValidationError({
+                'amount_monthly': 'Monthly amount must be greater than 0'
+            })
+        
+        if data.get('amount_yearly', 0) <= 0:
+            raise serializers.ValidationError({
+                'amount_yearly': 'Yearly amount must be greater than 0'
+            })
+        
+        return data
+
+class PlanListSerializer(serializers.ModelSerializer):
+    """Simplified serializer for listing plans"""
+    
+    status_display = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Plan
+        fields = [
+            'plan',
+            'amount_monthly',
+            'amount_yearly',
+            'organization_count',
+            'is_active',
+            'status_display'
+        ]
+    
+    def get_status_display(self, obj):
+        """Get human-readable status"""
+        return "Active" if obj.is_active else "Suspended"
+    
+    
 class BillingSerializer(serializers.ModelSerializer):
-    organization_name = serializers.CharField(source='organization.name', read_only=True)
+    """Enhanced billing serializer with organization details and formatted dates"""
+    
+    # Read-only fields for display
+    organization_name = serializers.SerializerMethodField()
+    plan_name = serializers.CharField(source='plan.plan', read_only=True)
+    last_payment_formatted = serializers.SerializerMethodField()
+    next_due_formatted = serializers.SerializerMethodField()
+    billing_cycle_display = serializers.CharField(source='get_billing_cycle_display', read_only=True)
     
     class Meta:
         model = Billing
-        fields = '__all__'
-        read_only_fields = ['billing_id']
+        fields = [
+            'billing_id',
+            'organization',
+            'organization_name',
+            'plan',
+            'plan_name',
+            'amount',
+            'payment_status',
+            'payment_method',
+            'billing_date_dt',
+            'last_payment_date',
+            'next_billing_date',
+            'billing_cycle',
+            'billing_cycle_display',
+            'last_payment_formatted',
+            'next_due_formatted',
+        ]
+        read_only_fields = [
+            'billing_id', 
+            'organization_name',
+            'plan_name',
+            'last_payment_formatted', 
+            'next_due_formatted',
+            'billing_cycle_display'
+        ]
+    
+    def get_organization_name(self, obj):
+        """Get organization name"""
+        return obj.organization.name if obj.organization else None
+    
+    def get_last_payment_formatted(self, obj):
+        """Format last payment date as 'Oct 22, 2025'"""
+        if not obj.last_payment_date:
+            return None
+        
+        try:
+            # Parse the datetime string
+            date_obj = datetime.fromisoformat(obj.last_payment_date.replace('Z', '+00:00'))
+            # Format as "Oct 22, 2025"
+            return date_obj.strftime('%b %d, %Y')
+        except (ValueError, AttributeError):
+            return obj.last_payment_date
+    
+    def get_next_due_formatted(self, obj):
+        """Format next billing date as 'Nov 22, 2025'"""
+        if not obj.next_billing_date:
+            return None
+        
+        try:
+            # next_billing_date is already a date object
+            return obj.next_billing_date.strftime('%b %d, %Y')
+        except (ValueError, AttributeError):
+            return str(obj.next_billing_date)
+    
+    def validate_plan(self, value):
+        """Validate that the plan exists and is active"""
+        if not value.is_active:
+            raise serializers.ValidationError(
+                f"The '{value.plan}' plan is currently suspended and unavailable."
+            )
+        return value
 
 
+class BillingListSerializer(serializers.ModelSerializer):
+    """Simplified serializer for list view"""
+    
+    organization_name = serializers.CharField(source='organization.name', read_only=True)
+    plan_name = serializers.CharField(source='plan.plan', read_only=True)
+    last_payment_formatted = serializers.SerializerMethodField()
+    next_due_formatted = serializers.SerializerMethodField()
+    billing_cycle_display = serializers.CharField(source='get_billing_cycle_display', read_only=True)
+    
+    class Meta:
+        model = Billing
+        fields = [
+            'billing_id',
+            'organization_name',
+            'plan_name',
+            'amount',
+            'payment_status',
+            'billing_cycle',
+            'billing_cycle_display',
+            'last_payment_formatted',
+            'next_due_formatted',
+        ]
+    
+    def get_last_payment_formatted(self, obj):
+        """Format last payment date"""
+        if not obj.last_payment_date:
+            return None
+        try:
+            date_obj = datetime.fromisoformat(obj.last_payment_date.replace('Z', '+00:00'))
+            return date_obj.strftime('%b %d, %Y')
+        except (ValueError, AttributeError):
+            return obj.last_payment_date
+    
+    def get_next_due_formatted(self, obj):
+        """Format next billing date"""
+        if not obj.next_billing_date:
+            return None
+        try:
+            return obj.next_billing_date.strftime('%b %d, %Y')
+        except (ValueError, AttributeError):
+            return str(obj.next_billing_date)
+
+
+class BillingCreateSerializer(serializers.ModelSerializer):
+    """Serializer for creating new billing records"""
+    
+    class Meta:
+        model = Billing
+        fields = [
+            'organization',
+            'plan',
+            'payment_status',
+            'payment_method',
+            'billing_cycle',
+        ]
+    
+    def validate_plan(self, value):
+        """Validate that the plan exists and is active"""
+        if not value.is_active:
+            raise serializers.ValidationError(
+                f"The '{value.plan}' plan is currently suspended and unavailable."
+            )
+        return value
+    
+    def create(self, validated_data):
+        """
+        Auto-calculate amount and next billing date when creating a new billing record
+        """
+        from django.utils import timezone
+        from dateutil.relativedelta import relativedelta
+        
+        billing = Billing(**validated_data)
+        
+        # Auto-set amount based on plan and billing cycle
+        plan = validated_data['plan']
+        if billing.billing_cycle == 'monthly':
+            billing.amount = plan.amount_monthly
+        elif billing.billing_cycle == 'yearly':
+            billing.amount = plan.amount_yearly
+        else:
+            billing.amount = plan.amount_monthly  # Default
+        
+        # Set billing_date_dt to now
+        now = timezone.now()
+        billing.billing_date_dt = now.isoformat()
+        
+        # If status is paid, set last_payment_date and calculate next_billing_date
+        if billing.payment_status == 'paid':
+            billing.last_payment_date = now.isoformat()
+            
+            # Calculate next billing date based on cycle
+            if billing.billing_cycle == 'monthly':
+                next_date = now + relativedelta(months=1)
+            elif billing.billing_cycle == 'yearly':
+                next_date = now + relativedelta(years=1)
+            else:
+                next_date = now + relativedelta(months=1)  # Default
+            
+            billing.next_billing_date = next_date.date()
+        
+        billing.save()
+        return billing
 class NotificationSerializer(serializers.ModelSerializer):
     username = serializers.CharField(source='user.username', read_only=True)
     
