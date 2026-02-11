@@ -72,8 +72,8 @@ from .report_models import Reports
 # 12. Support models (reference Users)
 from .support_models import SupportTickets
 
-#13. Plan models (reference Organizations)
-from .plan_models import Plan
+#13. Plan models (reference Modules, used by Billing)
+from .plan_models import (Plan, PlanModule)
 
 
 # Export all models for easy importing
@@ -112,7 +112,7 @@ __all__ = [
     'SystemHealth',
     'SystemConfigurations',
     
-    # Billing models - UPDATED
+    # Billing models 
     'Billing',
     'OrganizationBillingStatistics',
     'BillingHistory',
@@ -134,5 +134,6 @@ __all__ = [
     
     # Plan models
     'Plan',
+    'PlanModule',
 
 ]
