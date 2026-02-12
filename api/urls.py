@@ -37,7 +37,7 @@ urlpatterns = [
     path('auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('auth/password-reset/request/', views.request_password_reset, name='password-reset-request'),
     path('auth/password-reset/confirm/', views.reset_password, name='password-reset-confirm'),
-    
+ 
     # Include router URLs
     path('', include(router.urls)),
 ]
