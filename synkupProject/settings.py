@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "drf_spectacular_sidecar",
     'corsheaders',
     'django_filters',
+    # "anymail",
 
     # Your app
     'api',
@@ -257,11 +258,13 @@ EMAIL_HOST = os.environ.get('EMAIL_HOST', 'in-v3.mailjet.com')
 EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
 EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True') == 'True'
 EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'False') == 'True'
-EMAIL_HOST_USER = os.environ.get('MAILJET_API_KEY')
-EMAIL_HOST_PASSWORD = os.environ.get('MAILJET_API_SECRET')
+EMAIL_HOST_USER = config("MAILJET_API_KEY", default=None)
+EMAIL_HOST_PASSWORD = config("MAILJET_API_SECRET", default=None)
 EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', 30))
-DEFAULT_FROM_EMAIL = os.environ.get(
-    'EMAIL_FROM', "no-reply@projectworkspace.com.ng")
+DEFAULT_FROM_EMAIL = config(
+    "EMAIL_FROM", 
+    default="no-reply@projectworkspace.com.ng"
+)
 
 # Security Settings (uncomment for production)
 # SECURE_SSL_REDIRECT = True

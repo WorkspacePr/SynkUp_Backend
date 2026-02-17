@@ -1,6 +1,10 @@
 from rest_framework import permissions
 from .models import OrganizationUsers, RolePermissions
+from rest_framework.permissions import BasePermission
 
+class IsSystemAdmin(BasePermission):
+    def has_permission(self, request, view):
+        return request.user.is_superuser
 
 class IsOrganizationMember(permissions.BasePermission):
     """

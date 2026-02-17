@@ -17,13 +17,13 @@ from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.conf import settings
 from django.utils.encoding import force_str
 
-from api.models import *
+# from api.models import 
 from api.serializers import *
 from base64 import urlsafe_b64encode, urlsafe_b64decode
 from datetime import timedelta, datetime
 from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiExample
 
-from api.models import Users
+from api.models import Users, EmailOTPCodes
 from api.utils.emailing import send_html_email
 from api.utils.otp_utils import create_email_otp
 from api.serializers_docs import (

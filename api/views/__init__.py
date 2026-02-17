@@ -24,8 +24,6 @@ from .user_view import (
 # Organization views
 from .organization_view import (
     OrganizationViewSet,
-    DepartmentViewSet,
-    TeamViewSet
 )
 
 # Module views
@@ -91,8 +89,6 @@ __all__ = [
     
     # Organizations
     'OrganizationViewSet',
-    'DepartmentViewSet',
-    'TeamViewSet',
     
     # Modules
     'ModuleViewSet',

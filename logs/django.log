@@ -1491,3 +1491,98 @@ INFO 2026-01-14 00:01:29,883 autoreload 13816 24948 Watching for file changes wi
 INFO 2026-01-14 19:58:50,712 autoreload 13816 24948 C:\Users\User\SyncUp\api\urls.py changed, reloading.
 INFO 2026-01-14 20:00:16,408 autoreload 21776 10760 Watching for file changes with StatReloader
 INFO 2026-01-17 13:07:23,343 autoreload 19024 20572 Watching for file changes with StatReloader
+INFO 2026-02-09 15:05:54,896 autoreload 18060 25900 Watching for file changes with StatReloader
+INFO 2026-02-09 15:08:53,526 autoreload 25492 16096 Watching for file changes with StatReloader
+INFO 2026-02-09 15:34:11,064 autoreload 25492 16096 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:34:37,318 autoreload 12420 19704 Watching for file changes with StatReloader
+INFO 2026-02-09 15:34:53,273 autoreload 12420 19704 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:35:02,197 autoreload 27264 25272 Watching for file changes with StatReloader
+INFO 2026-02-09 15:35:14,562 autoreload 27264 25272 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:35:23,026 autoreload 26252 14240 Watching for file changes with StatReloader
+INFO 2026-02-09 15:35:29,691 autoreload 26252 14240 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:35:35,004 autoreload 25988 9828 Watching for file changes with StatReloader
+INFO 2026-02-09 15:36:38,461 autoreload 25988 9828 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:36:45,151 autoreload 21092 24592 Watching for file changes with StatReloader
+INFO 2026-02-09 15:36:51,647 autoreload 21092 24592 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:36:58,574 autoreload 19904 25856 Watching for file changes with StatReloader
+INFO 2026-02-09 15:37:15,612 autoreload 19904 25856 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:37:22,131 autoreload 2304 17276 Watching for file changes with StatReloader
+INFO 2026-02-09 15:37:34,925 autoreload 2304 17276 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:37:40,887 autoreload 25028 22512 Watching for file changes with StatReloader
+INFO 2026-02-09 15:37:46,368 autoreload 25028 22512 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:37:53,204 autoreload 22936 2100 Watching for file changes with StatReloader
+INFO 2026-02-09 15:38:12,669 autoreload 22936 2100 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:38:15,324 autoreload 8800 15852 Watching for file changes with StatReloader
+INFO 2026-02-09 15:38:23,427 autoreload 8800 15852 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:38:28,562 autoreload 24292 20216 Watching for file changes with StatReloader
+INFO 2026-02-09 15:38:46,686 autoreload 24292 20216 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:38:51,658 autoreload 23124 16628 Watching for file changes with StatReloader
+INFO 2026-02-09 15:38:58,826 autoreload 23124 16628 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:39:02,877 autoreload 25528 6424 Watching for file changes with StatReloader
+INFO 2026-02-09 15:39:07,266 autoreload 25528 6424 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:39:11,929 autoreload 12480 9508 Watching for file changes with StatReloader
+INFO 2026-02-09 15:39:17,907 autoreload 12480 9508 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:39:24,240 autoreload 11488 24276 Watching for file changes with StatReloader
+INFO 2026-02-09 15:39:40,391 autoreload 11488 24276 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:39:42,550 autoreload 14672 27408 Watching for file changes with StatReloader
+INFO 2026-02-09 15:39:54,804 autoreload 14672 27408 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:39:58,353 autoreload 5504 12692 Watching for file changes with StatReloader
+INFO 2026-02-09 15:40:02,079 autoreload 5504 12692 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:40:09,721 autoreload 17292 17220 Watching for file changes with StatReloader
+INFO 2026-02-09 15:40:15,685 autoreload 17292 17220 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:40:19,574 autoreload 18620 26700 Watching for file changes with StatReloader
+INFO 2026-02-09 15:40:44,426 autoreload 18620 26700 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:40:46,780 autoreload 25584 18200 Watching for file changes with StatReloader
+INFO 2026-02-09 15:40:52,422 autoreload 25584 18200 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:40:56,200 autoreload 4444 27520 Watching for file changes with StatReloader
+INFO 2026-02-09 15:40:59,460 autoreload 4444 27520 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:41:03,353 autoreload 22560 25972 Watching for file changes with StatReloader
+INFO 2026-02-09 15:41:07,802 autoreload 22560 25972 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:41:10,890 autoreload 21964 18736 Watching for file changes with StatReloader
+INFO 2026-02-09 15:41:16,010 autoreload 21964 18736 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:41:19,007 autoreload 19268 21604 Watching for file changes with StatReloader
+INFO 2026-02-09 15:41:26,350 autoreload 19268 21604 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:41:28,686 autoreload 22324 27228 Watching for file changes with StatReloader
+INFO 2026-02-09 15:41:32,173 autoreload 22324 27228 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:41:36,014 autoreload 3348 16688 Watching for file changes with StatReloader
+INFO 2026-02-09 15:42:07,660 autoreload 3348 16688 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:42:12,446 autoreload 8756 17536 Watching for file changes with StatReloader
+INFO 2026-02-09 15:42:18,762 autoreload 8756 17536 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:42:22,810 autoreload 19964 14612 Watching for file changes with StatReloader
+INFO 2026-02-09 15:42:27,825 autoreload 19964 14612 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:42:30,596 autoreload 17532 25028 Watching for file changes with StatReloader
+INFO 2026-02-09 15:42:34,123 autoreload 17532 25028 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:42:36,258 autoreload 14356 9676 Watching for file changes with StatReloader
+INFO 2026-02-09 15:42:41,476 autoreload 14356 9676 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:42:44,398 autoreload 26692 4148 Watching for file changes with StatReloader
+INFO 2026-02-09 15:47:35,847 autoreload 26692 4148 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:47:39,517 autoreload 21068 16156 Watching for file changes with StatReloader
+INFO 2026-02-09 15:47:46,630 autoreload 21068 16156 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:47:50,052 autoreload 27132 19052 Watching for file changes with StatReloader
+INFO 2026-02-09 15:47:52,911 autoreload 27132 19052 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:47:56,711 autoreload 20456 15344 Watching for file changes with StatReloader
+INFO 2026-02-09 15:48:39,811 autoreload 20456 15344 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:48:42,263 autoreload 19076 24640 Watching for file changes with StatReloader
+INFO 2026-02-09 15:48:46,825 autoreload 19076 24640 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:48:49,655 autoreload 21064 14752 Watching for file changes with StatReloader
+INFO 2026-02-09 15:49:52,694 autoreload 21064 14752 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:49:55,302 autoreload 19640 4400 Watching for file changes with StatReloader
+INFO 2026-02-09 15:50:09,535 autoreload 19640 4400 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:50:14,495 autoreload 14872 11476 Watching for file changes with StatReloader
+INFO 2026-02-09 15:50:47,279 autoreload 14872 11476 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:50:51,610 autoreload 6372 9020 Watching for file changes with StatReloader
+INFO 2026-02-09 15:51:28,158 autoreload 6372 9020 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:51:31,639 autoreload 15532 11480 Watching for file changes with StatReloader
+INFO 2026-02-09 15:51:35,301 autoreload 15532 11480 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:51:39,082 autoreload 6952 26208 Watching for file changes with StatReloader
+INFO 2026-02-09 15:52:01,624 autoreload 6952 26208 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:52:07,833 autoreload 22916 13648 Watching for file changes with StatReloader
+INFO 2026-02-09 15:52:21,154 autoreload 22916 13648 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:52:26,356 autoreload 6288 23060 Watching for file changes with StatReloader
+INFO 2026-02-09 15:52:36,906 autoreload 6288 23060 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:52:39,615 autoreload 10816 26852 Watching for file changes with StatReloader
+INFO 2026-02-09 15:52:50,766 autoreload 10816 26852 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:52:56,681 autoreload 15812 20996 Watching for file changes with StatReloader
+INFO 2026-02-09 15:54:36,138 autoreload 15812 20996 C:\Users\User\SyncUp\api\models\organization_models.py changed, reloading.
+INFO 2026-02-09 15:54:38,527 autoreload 9360 11476 Watching for file changes with StatReloader
+INFO 2026-02-12 08:27:03,745 autoreload 9360 11476 C:\Users\User\SyncUp\synkupProject\settings.py changed, reloading.

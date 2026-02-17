@@ -27,9 +27,13 @@ from .module_models import Modules
 # 4. Organization models
 from .organization_models import (
     Organizations,
+    Unit,
     OrganizationUsers,
-    Departments,
-    Teams,
+    OrganizationAudience,
+    AudienceMember,
+    OrganizationRole,
+    OrganizationUserRole,
+    OrganizationSubscription,
     OrganizationModules,
     OrganizationConfigurations,
     OrganizationReports
@@ -72,9 +76,14 @@ from .report_models import Reports
 # 12. Support models (reference Users)
 from .support_models import SupportTickets
 
-#13. Plan models (reference Organizations)
+# 13. Plan models (reference Organizations)
 from .plan_models import Plan
 
+# Attendance models
+from .attendance_models import (
+    AttendanceSession,
+    AttendanceRecord,
+)
 
 # Export all models for easy importing
 __all__ = [
@@ -83,55 +92,63 @@ __all__ = [
     'Users',
     'UserProfile',
     'Settings',
-    
+
     # Permission models
     'Roles',
     'Permissions',
     'RolePermissions',
-    
+
     # Module models
     'Modules',
-    
+
     # Organization models
     'Organizations',
+    'Unit',
     'OrganizationUsers',
-    'Departments',
-    'Teams',
+    'OrganizationAudience',
+    'AudienceMember',
+    'OrganizationRole',
+    'OrganizationUserRole',
+    'OrganizationSubscription',
     'OrganizationModules',
     'OrganizationConfigurations',
     'OrganizationReports',
-    
+
+    # Attendance models
+    'AttendanceSession',
+    'AttendanceRecord',
+
     # Security models
     'LoginSessions',
     'TwoFactorAuth',
     'EmailOTPCodes',
     'RememberTokens',
     'PasswordResetRequests',
-    
+
     # System models
     'SystemHealth',
     'SystemConfigurations',
-    
+
     # Billing models - UPDATED
     'Billing',
     'OrganizationBillingStatistics',
     'BillingHistory',
-    
+
     # Notification models
     'Notifications',
-    
+
     # Activity models
     'ActivityLogs',
-    
+
     # Invitation models
     'Invitations',
-    
+
     # Report models
     'Reports',
-    
+
     # Support models
     'SupportTickets',
-    
+
     # Plan models
     'Plan',
 

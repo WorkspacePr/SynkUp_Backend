@@ -7,35 +7,35 @@ from django.db import models
 
 class LoginSessions(models.Model):
     """Track user login sessions"""
-    
+
     session_id = models.BigAutoField(primary_key=True)
     user = models.ForeignKey('Users', on_delete=models.CASCADE)
     ip_address = models.CharField(max_length=255, blank=True, null=True)
     device_info = models.CharField(max_length=255, blank=True, null=True)
     login_time = models.CharField(max_length=255, blank=True, null=True)
     logout_time = models.CharField(max_length=255, blank=True, null=True)
-    
+
     class Meta:
         db_table = 'login_sessions'
 
 
 class TwoFactorAuth(models.Model):
     """Two-factor authentication settings"""
-    
+
     tfa_id = models.BigAutoField(primary_key=True)
     user = models.ForeignKey('Users', on_delete=models.CASCADE)
     tfa_type = models.CharField(max_length=255, blank=True, null=True)
     secret_key = models.CharField(max_length=255, blank=True, null=True)
     is_enabled = models.BooleanField(default=False)
     created_at = models.CharField(max_length=255)
-    
+
     class Meta:
         db_table = 'two_factor_auth'
 
 
 class EmailOTPCodes(models.Model):
     """Email-based OTP codes"""
-    
+
     otp_id = models.BigAutoField(primary_key=True)
     user = models.ForeignKey('Users', on_delete=models.CASCADE)
     code_hash = models.CharField(max_length=128)
@@ -57,24 +57,24 @@ class EmailOTPCodes(models.Model):
 
 class RememberTokens(models.Model):
     """Remember me tokens"""
-    
+
     token_id = models.BigAutoField(primary_key=True)
     user = models.ForeignKey('Users', on_delete=models.CASCADE)
     token_value = models.CharField(max_length=255)
     expires_at = models.CharField(max_length=255)
-    
+
     class Meta:
         db_table = 'remember_tokens'
 
 
 class PasswordResetRequests(models.Model):
     """Password reset token management"""
-    
+
     reset_id = models.BigAutoField(primary_key=True)
     user = models.ForeignKey('Users', on_delete=models.CASCADE)
     reset_token = models.CharField(max_length=255)
     expires_at = models.CharField(max_length=255)
     used = models.BooleanField(default=False)
-    
+
     class Meta:
         db_table = 'password_reset_requests'
