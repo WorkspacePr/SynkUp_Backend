@@ -56,15 +56,18 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         validated_data.pop('password_confirm')
         password = validated_data.pop('password')
-        validated_data['created_at'] = timezone.now().isoformat()
-        validated_data['password_hash'] = ''
-        user = Users.objects.create(**validated_data)
+
+        user = Users.objects.create(
+           **validated_data,
+         created_at=timezone.now().isoformat()
+        )
+
         user.set_password(password)
         user.save()
 
-        # Create user profile
         UserProfile.objects.create(user=user)
         return user
+
 
 
 class LoginSerializer(serializers.Serializer):

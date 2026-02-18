@@ -6,6 +6,11 @@ from . import views
 from .views.organization_view import OrganizationViewSet
 from .views.system_admin.tenant_views import SystemAdminOrganizationViewSet
 
+from drf_spectacular.views import (
+    SpectacularAPIView,
+    SpectacularSwaggerView,
+)
+
 # Create router
 router = DefaultRouter()
 
@@ -59,6 +64,9 @@ urlpatterns = [
          views.request_password_reset, name='password-reset-request'),
     path('auth/password-reset/confirm/',
          views.reset_password, name='password-reset-confirm'),
+
+    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
+    path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema')),
 
     # Include router URLs
     path('', include(router.urls)),

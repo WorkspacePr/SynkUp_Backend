@@ -8,7 +8,8 @@ from ...models import (
     OrganizationSubscription,
     OrganizationUsers,
     OrganizationModules,
-    ActivityLogs
+    ActivityLogs,
+    Plan
 )
 
 from ...serializers import OrganizationSerializer
@@ -31,7 +32,7 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
     Controls lifecycle of organizations
     """
 
-    queryset = Organizations.objects.all().select_related()
+    queryset = Organizations.objects.exclude(status='deleted')
     serializer_class = OrganizationSerializer
     permission_classes = [IsSystemAdmin]
 
@@ -103,10 +104,15 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
 
         organization = serializer.save(status='active')
 
+        default_plan = Plan.objects.filter(plan="free").first()
+
+        if not default_plan:
+            raise Exception("Default free plan not found")
+
         # Attach subscription
         OrganizationSubscription.objects.create(
             organization=organization,
-            plan=request.data.get("plan"),
+            plan=default_plan,
             status="active",
             trial_ends_at=timezone.now() + timezone.timedelta(days=14)
         )
@@ -123,11 +129,14 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
             status=status.HTTP_201_CREATED
         )
 
-    def update(self, request, pk=None):
+    def update(self, request, pk=None, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
         org = self.get_object()
 
         serializer = OrganizationSerializer(
-            org, data=request.data, partial=True
+            org,
+            data=request.data,
+            partial=partial
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -178,12 +187,14 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
 
         return Response({"message": "Organization reactivated"})
 
-    @action(detail=True, methods=['post'])
-    def delete(self, request, pk=None):
+    def destroy(self, request, *args, **kwargs):
         org = self.get_object()
 
         if org.status == 'deleted':
-            return Response({"error": "Already deleted"}, status=400)
+            return Response(
+                {"error": "Already deleted"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         org.status = 'deleted'
         org.save()
@@ -195,6 +206,7 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
             timestamp=timezone.now().isoformat()
         )
 
-        return Response({
-            "message": "Organization marked for deletion"
-        })
+        return Response(
+            {"message": "Organization marked for deletion"},
+            status=status.HTTP_200_OK
+        )

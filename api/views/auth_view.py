@@ -17,22 +17,15 @@ from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.conf import settings
 from django.utils.encoding import force_str
 
-# from api.models import 
+# from api.models import
 from api.serializers import *
 from base64 import urlsafe_b64encode, urlsafe_b64decode
-from datetime import timedelta, datetime
-from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiExample
 
 from api.models import Users, EmailOTPCodes
 from api.utils.emailing import send_html_email
 from api.utils.otp_utils import create_email_otp
-from api.serializers_docs import (
-    RegisterRequest, RegisterResponse,
-    LoginRequest, LoginStep1Response,
-    VerifyLoginOtpRequest, VerifyLoginOtpResponse,
-    PasswordResetEmailRequest, PasswordResetSimpleResponse,
-    DoResetRequest, ResendLoginOtpRequest, SimpleMessageResponse
-)
+from api.docs.auth_docs import (register_docs, login_docs, verify_otp_docs,
+                                resend_otp_docs, logout_docs, request_reset_docs, reset_docs)
 
 import logging
 import hashlib
@@ -66,6 +59,7 @@ def _hash_remember_token(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+@register_docs
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def register_user(request):
@@ -88,6 +82,7 @@ def register_user(request):
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+@login_docs
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def login_user(request):
@@ -116,6 +111,7 @@ def login_user(request):
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+@verify_otp_docs
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def verify_login_otp(request):
@@ -213,6 +209,7 @@ def verify_login_otp(request):
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+@resend_otp_docs
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def resend_login_otp(request):
@@ -265,6 +262,7 @@ def resend_login_otp(request):
         }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+@logout_docs
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def logout_user(request):
@@ -291,6 +289,7 @@ def logout_user(request):
     return Response({'message': 'Logout successful'})
 
 
+@request_reset_docs
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def request_password_reset(request):
@@ -338,6 +337,7 @@ def request_password_reset(request):
     return Response({"message": "If the email exists, a reset link will be sent."})
 
 
+@reset_docs
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def reset_password(request):
