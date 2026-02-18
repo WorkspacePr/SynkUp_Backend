@@ -155,7 +155,7 @@ class Migration(migrations.Migration):
                         help_text="Subscription plan for this billing",
                         on_delete=django.db.models.deletion.PROTECT,
                         related_name="billings",
-                        to="api.subscription",
+                        to="api.plan",
                     ),
                 ),
             ],
