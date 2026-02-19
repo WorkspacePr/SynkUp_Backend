@@ -57,7 +57,14 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         """
         Returns summarized list of all organizations.
         """
-        return Response(list_organizations())
+        queryset = get_filtered_queryset(request.query_params)
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = OrganizationSerializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+
+        serializer = OrganizationSerializer(queryset, many=True)
+        return Response(serializer.data)
 
     # --------------------------------------------------------
     # RETRIEVE ORGANIZATION
