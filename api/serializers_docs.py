@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .serializers import UserSerializer
+from .serializers import UserSerializer, OrganizationSerializer
 
 
 class RegisterRequest(serializers.Serializer):
