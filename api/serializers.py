@@ -58,8 +58,8 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         password = validated_data.pop('password')
 
         user = Users.objects.create(
-           **validated_data,
-         created_at=timezone.now().isoformat()
+            **validated_data,
+            created_at=timezone.now().isoformat()
         )
 
         user.set_password(password)
@@ -67,7 +67,6 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
 
         UserProfile.objects.create(user=user)
         return user
-
 
 
 class LoginSerializer(serializers.Serializer):
@@ -93,6 +92,11 @@ class LoginSerializer(serializers.Serializer):
 
 
 class OrganizationSerializer(serializers.ModelSerializer):
+    plan = serializers.CharField(
+        source="organizationsubscription.plan.plan",
+        read_only=True
+    )
+
     class Meta:
         model = Organizations
         fields = '__all__'

@@ -14,6 +14,8 @@ from ...services.organization_service import (
     delete_organization
 )
 
+from api.pagination import StandardResultsSetPagination
+
 from api.docs.organisation_docs import (
     list_org,
     create_org,
@@ -47,6 +49,10 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
 
     serializer_class = OrganizationSerializer
     permission_classes = [IsSystemAdmin]
+    pagination_class = StandardResultsSetPagination
+
+    def get_queryset(self):
+        return get_filtered_organizations(self.request.query_params)
 
     # --------------------------------------------------------
     # LIST ORGANIZATIONS
@@ -57,19 +63,17 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         """
         Returns summarized list of all organizations.
         """
-        queryset = get_filtered_queryset(request.query_params)
+        queryset = self.get_queryset()
+
         page = self.paginate_queryset(queryset)
         if page is not None:
-            serializer = OrganizationSerializer(page, many=True)
+            serializer = self.get_serializer(page, many=True)
             return self.get_paginated_response(serializer.data)
-
-        serializer = OrganizationSerializer(queryset, many=True)
-        return Response(serializer.data)
 
     # --------------------------------------------------------
     # RETRIEVE ORGANIZATION
     # --------------------------------------------------------
-    
+
     @retrieve_org
     def retrieve(self, request, pk=None):
         """
@@ -93,7 +97,7 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
     # --------------------------------------------------------
     # CREATE ORGANIZATION
     # --------------------------------------------------------
-    
+
     @create_org
     def create(self, request):
         """
@@ -115,7 +119,7 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
     # --------------------------------------------------------
     # UPDATE ORGANIZATION
     # --------------------------------------------------------
-    
+
     @update_org
     def update(self, request, pk=None, *args, **kwargs):
         """

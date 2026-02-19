@@ -46,9 +46,41 @@ def can_transition(current, new):
     return new in allowed.get(current, [])
 
 
+def get_filtered_organizations(params):
+    """
+    Returns filtered queryset.
+    Supports:
+    - search
+    - status
+    - plan
+    """
+
+    search = params.get("search")
+    status_filter = params.get("status")
+    plan_filter = params.get("plan")
+
+    queryset = Organizations.objects.all().order_by("-created_at")
+
+    if search:
+        queryset = queryset.filter(
+            Q(name__icontains=search) |
+            Q(subdomain__icontains=search)
+        )
+
+    if status_filter:
+        queryset = queryset.filter(status=status_filter)
+
+    if plan_filter:
+        queryset = queryset.filter(
+            organizationsubscription__plan__plan=plan_filter
+        )
+
+    return queryset.distinct()
+
 # ============================================================
 # LIST ORGANIZATIONS
 # ============================================================
+
 
 def list_organizations(params):
     search = params.get("search")
@@ -96,6 +128,7 @@ def list_organizations(params):
 # ============================================================
 # RETRIEVE ORGANIZATION DETAILS
 # ============================================================
+
 
 def retrieve_organization(org):
     """
