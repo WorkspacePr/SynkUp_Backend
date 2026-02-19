@@ -35,6 +35,14 @@ create_org = extend_schema(
 )
 
 # ------------------------------------------------------------
+# Update Organization
+# ------------------------------------------------------------
+update_org = extend_schema(
+    tags=["System Admin - Organizations"],
+    responses={200: SimpleMessageResponse}
+)
+
+# ------------------------------------------------------------
 # Suspend Organization
 # ------------------------------------------------------------
 suspend_org = extend_schema(
