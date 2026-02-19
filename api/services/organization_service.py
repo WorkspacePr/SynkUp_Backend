@@ -22,8 +22,7 @@ from api.models import (
     OrganizationUsers,
     OrganizationModules,
     ActivityLogs,
-    Plan,
-    Q
+    Plan
 )
 
 
@@ -52,44 +51,32 @@ def can_transition(current, new):
 # ============================================================
 
 def list_organizations(params):
-    """
-    Returns filtered & searchable list of organizations.
-
-    Supported query params:
-    - search (name or subdomain)
-    - status
-    - plan
-    """
-
     search = params.get("search")
     status_filter = params.get("status")
     plan_filter = params.get("plan")
 
-    queryset = Organizations.objects.all().order_by("-created_at")
+    queryset = Organizations.objects.select_related().prefetch_related(
+        "organizationsubscription_set__plan"
+    ).order_by("-created_at")
 
-    # ---------------- SEARCH ----------------
     if search:
         queryset = queryset.filter(
             Q(name__icontains=search) |
             Q(subdomain__icontains=search)
         )
 
-    # ---------------- STATUS FILTER ----------------
     if status_filter:
         queryset = queryset.filter(status=status_filter)
 
+    if plan_filter:
+        queryset = queryset.filter(
+            organizationsubscription__plan__plan=plan_filter
+        )
+
     data = []
 
-    # Prefetch subscriptions
-    subscriptions = OrganizationSubscription.objects.select_related("plan")
-
     for org in queryset:
-        subscription = subscriptions.filter(organization=org).first()
-
-        # ---------------- PLAN FILTER ----------------
-        if plan_filter:
-            if not subscription or subscription.plan.plan != plan_filter:
-                continue
+        subscription = org.organizationsubscription_set.first()
 
         data.append({
             "id": org.organization_id,
@@ -109,7 +96,6 @@ def list_organizations(params):
 # ============================================================
 # RETRIEVE ORGANIZATION DETAILS
 # ============================================================
-
 
 def retrieve_organization(org):
     """
@@ -171,48 +157,38 @@ def retrieve_organization(org):
 # ============================================================
 
 @transaction.atomic
-def list_organizations(params):
-    search = params.get("search")
-    status_filter = params.get("status")
-    plan_filter = params.get("plan")
+def create_organization(serializer, request_user):
+    """
+    Creates a new organization and assigns:
+    - Default 'free' plan
+    - Active subscription
+    - 14-day trial period
+    """
 
-    queryset = Organizations.objects.select_related().prefetch_related(
-        "organizationsubscription_set__plan"
-    ).order_by("-created_at")
+    organization = serializer.save(status="active")
 
-    if search:
-        queryset = queryset.filter(
-            Q(name__icontains=search) |
-            Q(subdomain__icontains=search)
-        )
+    # Fetch default plan
+    default_plan = Plan.objects.filter(plan="free").first()
+    if not default_plan:
+        raise Exception("Default free plan not found")
 
-    if status_filter:
-        queryset = queryset.filter(status=status_filter)
+    # Create subscription
+    OrganizationSubscription.objects.create(
+        organization=organization,
+        plan=default_plan,
+        status="active",
+        trial_ends_at=timezone.now() + timezone.timedelta(days=14)
+    )
 
-    if plan_filter:
-        queryset = queryset.filter(
-            organizationsubscription__plan__plan=plan_filter
-        )
+    # Log activity
+    ActivityLogs.objects.create(
+        user=request_user,
+        action=f"System Admin created organization {organization.name}",
+        log_type="organization",
+        timestamp=timezone.now().isoformat()
+    )
 
-    data = []
-
-    for org in queryset:
-        subscription = org.organizationsubscription_set.first()
-
-        data.append({
-            "id": org.organization_id,
-            "name": org.name,
-            "subdomain": org.subdomain,
-            "status": org.status,
-            "plan": (
-                subscription.plan.plan
-                if subscription and subscription.plan
-                else None
-            ),
-            "created_at": org.created_at
-        })
-
-    return data
+    return organization
 
 
 # ============================================================
