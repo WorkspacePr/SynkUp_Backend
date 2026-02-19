@@ -16,8 +16,12 @@ from ...services.organization_service import (
 
 from api.docs.organisation_docs import (
     list_org,
+    create_org,
+    update_org,
     retrieve_org,
-    suspend_org
+    suspend_org,
+    reactivate_org,
+    delete_org
 )
 
 
@@ -58,7 +62,8 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
     # --------------------------------------------------------
     # RETRIEVE ORGANIZATION
     # --------------------------------------------------------
-
+    
+    @retrieve_org
     def retrieve(self, request, pk=None):
         """
         Returns full organization details including:
@@ -81,7 +86,8 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
     # --------------------------------------------------------
     # CREATE ORGANIZATION
     # --------------------------------------------------------
-
+    
+    @create_org
     def create(self, request):
         """
         Creates a new organization with:
@@ -102,7 +108,8 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
     # --------------------------------------------------------
     # UPDATE ORGANIZATION
     # --------------------------------------------------------
-
+    
+    @update_org
     def update(self, request, pk=None, *args, **kwargs):
         """
         Updates organization details.
@@ -126,6 +133,7 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
     # SUSPEND ORGANIZATION
     # --------------------------------------------------------
 
+    @suspend_org
     @action(detail=True, methods=["post"])
     def suspend(self, request, pk=None):
         """
@@ -145,6 +153,7 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
     # REACTIVATE ORGANIZATION
     # --------------------------------------------------------
 
+    @reactivate_org
     @action(detail=True, methods=["post"])
     def reactivate(self, request, pk=None):
         """
@@ -164,6 +173,7 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
     # SOFT DELETE ORGANIZATION
     # --------------------------------------------------------
 
+    @delete_org
     def destroy(self, request, *args, **kwargs):
         """
         Soft deletes organization (status → deleted).
