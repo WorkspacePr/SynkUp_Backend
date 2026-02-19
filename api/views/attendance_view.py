@@ -9,6 +9,8 @@ from ..models import (
     OrganizationModules,
 )
 
+from ..serializers import AttendanceSessionSerializer
+
 
 # ============================================================
 # ATTENDANCE SESSION VIEWSET
