@@ -4,7 +4,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from . import views
 
 from .views.organization_view import OrganizationViewSet
-from .views.system_admin.tenant_views import SystemAdminOrganizationViewSet
+from .views.system_admin.organization_views import SystemAdminOrganizationViewSet
 
 from drf_spectacular.views import (
     SpectacularAPIView,

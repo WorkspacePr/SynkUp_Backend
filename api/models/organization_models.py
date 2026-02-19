@@ -1,13 +1,23 @@
 """
 Organization Models
-Models related to organizations, departments, and teams
+Models related to organizations, units, audiences, roles,
+subscriptions, modules, configurations, and reports.
 """
+
 from django.db import models
 
 
-class Organizations(models.Model):
-    """Organization/Company model"""
+# ============================================================
+# ORGANIZATION
+# ============================================================
 
+class Organizations(models.Model):
+    """
+    Organization / Company model.
+    Represents a tenant in the multi-tenant system.
+    """
+
+    # Possible lifecycle states of an organization
     STATUS_CHOICES = [
         ('trial', 'Trial'),
         ('active', 'Active'),
@@ -17,26 +27,44 @@ class Organizations(models.Model):
     ]
 
     organization_id = models.BigAutoField(primary_key=True)
+
+    # Basic organization identity fields
     name = models.CharField(max_length=255)
     slug = models.SlugField(unique=True)
     subdomain = models.CharField(max_length=255, unique=True)
 
     organization_type = models.CharField(max_length=50)
-    status = models.CharField(
-        max_length=20, choices=STATUS_CHOICES, default='trial')
 
+    # Current subscription / operational status
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='trial'
+    )
+
+    # Optional contact information (commented out for future use)
     # email = models.CharField(max_length=255, blank=True, null=True)
     # phone = models.CharField(max_length=255, blank=True, null=True)
     # address = models.CharField(max_length=255, blank=True, null=True)
 
+    # Audit timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     class Meta:
         db_table = 'organizations'
 
 
+# ============================================================
+# UNIT (Department / Branch / Division)
+# ============================================================
+
 class Unit(models.Model):
+    """
+    Represents a structural subdivision of an organization
+    (e.g., Department, Campus, Branch).
+    """
+
     STATUS_CHOICES = [
         ('active', 'Active'),
         ('archived', 'Archived'),
@@ -44,6 +72,7 @@ class Unit(models.Model):
 
     unit_id = models.BigAutoField(primary_key=True)
 
+    # Each unit belongs to one organization
     organization = models.ForeignKey(
         'Organizations',
         on_delete=models.CASCADE,
@@ -58,6 +87,7 @@ class Unit(models.Model):
         default='active'
     )
 
+    # Audit timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -66,11 +96,27 @@ class Unit(models.Model):
         unique_together = ('organization', 'name')
 
 
+# ============================================================
+# ORGANIZATION USERS (Membership)
+# ============================================================
+
 class OrganizationUsers(models.Model):
+    """
+    Links users to organizations.
+    Optionally assigns them to a specific unit.
+    """
 
-    organization = models.ForeignKey(Organizations, on_delete=models.CASCADE)
-    user = models.ForeignKey('Users', on_delete=models.CASCADE)
+    organization = models.ForeignKey(
+        Organizations,
+        on_delete=models.CASCADE
+    )
 
+    user = models.ForeignKey(
+        'Users',
+        on_delete=models.CASCADE
+    )
+
+    # Optional unit assignment
     unit = models.ForeignKey(
         Unit,
         on_delete=models.SET_NULL,
@@ -85,7 +131,16 @@ class OrganizationUsers(models.Model):
         unique_together = ('organization', 'user')
 
 
+# ============================================================
+# ORGANIZATION AUDIENCE
+# ============================================================
+
 class OrganizationAudience(models.Model):
+    """
+    Represents logical groupings inside a unit
+    (e.g., Class, Department, Service, Team).
+    """
+
     AUDIENCE_TYPES = [
         ('class', 'Class'),
         ('department', 'Department'),
@@ -112,6 +167,7 @@ class OrganizationAudience(models.Model):
 
     is_active = models.BooleanField(default=True)
 
+    # Audit timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -120,7 +176,15 @@ class OrganizationAudience(models.Model):
         unique_together = ('unit', 'name')
 
 
+# ============================================================
+# AUDIENCE MEMBERS
+# ============================================================
+
 class AudienceMember(models.Model):
+    """
+    Links users to a specific audience group.
+    """
+
     audience = models.ForeignKey(
         OrganizationAudience,
         on_delete=models.CASCADE,
@@ -133,7 +197,6 @@ class AudienceMember(models.Model):
     )
 
     is_active = models.BooleanField(default=True)
-
     joined_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -141,31 +204,95 @@ class AudienceMember(models.Model):
         unique_together = ('audience', 'user')
 
 
+# ============================================================
+# ORGANIZATION ROLES
+# ============================================================
+
 class OrganizationRole(models.Model):
-    organization = models.ForeignKey(Organizations, on_delete=models.CASCADE)
-    name = models.CharField(max_length=100)  # Super Admin, Unit Admin
-    permissions = models.JSONField()  # {"create_unit": true, ...}
+    """
+    Defines roles within an organization
+    (e.g., Super Admin, Unit Admin).
+    """
+
+    organization = models.ForeignKey(
+        Organizations,
+        on_delete=models.CASCADE
+    )
+
+    name = models.CharField(max_length=100)
+
+    # JSON-based permission structure
+    # Example:
+    # {
+    #   "create_unit": true,
+    #   "manage_users": true
+    # }
+    permissions = models.JSONField()
 
     class Meta:
         db_table = 'organization_roles'
 
 
+# ============================================================
+# ORGANIZATION USER ROLES
+# ============================================================
+
 class OrganizationUserRole(models.Model):
-    organization = models.ForeignKey(Organizations, on_delete=models.CASCADE)
-    user = models.ForeignKey('Users', on_delete=models.CASCADE)
-    role = models.ForeignKey(OrganizationRole, on_delete=models.CASCADE)
+    """
+    Assigns a role to a user within an organization.
+    Role may optionally be scoped to a specific unit.
+    """
+
+    organization = models.ForeignKey(
+        Organizations,
+        on_delete=models.CASCADE
+    )
+
+    user = models.ForeignKey(
+        'Users',
+        on_delete=models.CASCADE
+    )
+
+    role = models.ForeignKey(
+        OrganizationRole,
+        on_delete=models.CASCADE
+    )
+
     unit = models.ForeignKey(
-        Unit, null=True, blank=True, on_delete=models.CASCADE)
+        Unit,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE
+    )
 
     class Meta:
         db_table = 'organization_user_roles'
 
 
+# ============================================================
+# ORGANIZATION SUBSCRIPTION
+# ============================================================
+
 class OrganizationSubscription(models.Model):
+    """
+    Stores subscription details for an organization.
+    One-to-one relationship with Organizations.
+    """
+
     organization = models.OneToOneField(
-        Organizations, on_delete=models.CASCADE)
-    plan = models.CharField(max_length=50)
+        Organizations,
+        on_delete=models.CASCADE
+    )
+
+    plan = models.ForeignKey(
+        'Plan',
+        on_delete=models.CASCADE,
+        null=True,
+        related_name='subscriptions'
+    )
+
     status = models.CharField(max_length=20)
+
     trial_ends_at = models.DateTimeField(null=True, blank=True)
     next_billing_date = models.DateTimeField(null=True, blank=True)
 
@@ -173,13 +300,31 @@ class OrganizationSubscription(models.Model):
         db_table = 'organization_subscriptions'
 
 
-class OrganizationModules(models.Model):
-    """Enabled modules for an organization"""
+# ============================================================
+# ORGANIZATION MODULES
+# ============================================================
 
-    organization = models.ForeignKey(Organizations, on_delete=models.CASCADE)
-    module = models.ForeignKey('Modules', on_delete=models.CASCADE)
+class OrganizationModules(models.Model):
+    """
+    Stores which system modules are enabled
+    for a specific organization.
+    """
+
+    organization = models.ForeignKey(
+        Organizations,
+        on_delete=models.CASCADE
+    )
+
+    module = models.ForeignKey(
+        'Modules',
+        on_delete=models.CASCADE
+    )
+
     is_enabled = models.BooleanField(default=True)
+
+    # Optional configuration per module
     config_json = models.JSONField(blank=True, null=True)
+
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -187,14 +332,28 @@ class OrganizationModules(models.Model):
         unique_together = ('organization', 'module')
 
 
+# ============================================================
+# ORGANIZATION CONFIGURATIONS
+# ============================================================
+
 class OrganizationConfigurations(models.Model):
-    """Organization-specific configuration settings"""
+    """
+    Stores key-value configuration settings
+    specific to an organization.
+    """
 
     config_id = models.IntegerField(primary_key=True)
-    organization = models.ForeignKey(Organizations, on_delete=models.CASCADE)
+
+    organization = models.ForeignKey(
+        Organizations,
+        on_delete=models.CASCADE
+    )
+
     key = models.CharField(max_length=255)
     value = models.TextField()
+
     description = models.TextField(blank=True, null=True)
+
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -202,11 +361,24 @@ class OrganizationConfigurations(models.Model):
         unique_together = ('organization', 'key')
 
 
-class OrganizationReports(models.Model):
-    """Link between organizations and reports"""
+# ============================================================
+# ORGANIZATION REPORTS
+# ============================================================
 
-    organization = models.ForeignKey(Organizations, on_delete=models.CASCADE)
-    report = models.ForeignKey('Reports', on_delete=models.CASCADE)
+class OrganizationReports(models.Model):
+    """
+    Links organizations to available reports.
+    """
+
+    organization = models.ForeignKey(
+        Organizations,
+        on_delete=models.CASCADE
+    )
+
+    report = models.ForeignKey(
+        'Reports',
+        on_delete=models.CASCADE
+    )
 
     class Meta:
         db_table = 'organization_reports'

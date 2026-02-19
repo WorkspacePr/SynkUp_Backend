@@ -4,7 +4,6 @@ import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
-
 class Migration(migrations.Migration):
 
     initial = True
@@ -244,7 +243,7 @@ class Migration(migrations.Migration):
             name='OrganizationSubscription',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('plan', models.CharField(max_length=50)),
+                ('plan', models.ForeignKey(on_delete=models.CASCADE, to='api.plan')),
                 ('status', models.CharField(max_length=20)),
                 ('trial_ends_at', models.DateTimeField(blank=True, null=True)),
                 ('next_billing_date', models.DateTimeField(blank=True, null=True)),

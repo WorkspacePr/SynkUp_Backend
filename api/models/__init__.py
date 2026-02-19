@@ -151,5 +151,6 @@ __all__ = [
 
     # Plan models
     'Plan',
+    'PlanModule',
 
 ]

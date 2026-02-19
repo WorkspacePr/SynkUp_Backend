@@ -1,3 +1,8 @@
+"""
+Authentication API Documentation
+Using drf-spectacular for OpenAPI schema generation.
+"""
+
 from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiExample
 from api.serializers_docs import (
     RegisterRequest,
@@ -13,6 +18,9 @@ from api.serializers_docs import (
     DoResetRequest,
 )
 
+# ------------------------------------------------------------
+# Register
+# ------------------------------------------------------------
 register_docs = extend_schema(
     tags=["Authentication"],
     request=RegisterRequest,
@@ -33,7 +41,11 @@ register_docs = extend_schema(
     ]
 )
 
+# ------------------------------------------------------------
+# Login (Step 1 - Send OTP)
+# ------------------------------------------------------------
 login_docs = extend_schema(
+    tags=["Authentication"],
     request=LoginRequest,
     responses={
         200: LoginStep1Response,
@@ -41,7 +53,11 @@ login_docs = extend_schema(
     }
 )
 
+# ------------------------------------------------------------
+# Verify Login OTP
+# ------------------------------------------------------------
 verify_otp_docs = extend_schema(
+    tags=["Authentication"],
     request=VerifyLoginOtpRequest,
     responses={
         200: VerifyLoginOtpResponse,
@@ -49,23 +65,40 @@ verify_otp_docs = extend_schema(
     }
 )
 
+
+# ------------------------------------------------------------
+# Resend Login OTP
+# ------------------------------------------------------------
 resend_otp_docs = extend_schema(
+    tags=["Authentication"],
     request=ResendLoginOtpRequest,
     responses={
         200: SimpleMessageResponse
     }
 )
 
+# ------------------------------------------------------------
+# Logout
+# ------------------------------------------------------------
 logout_docs = extend_schema(
+    tags=["Authentication"],
     responses={200: SimpleMessageResponse}
 )
 
+# ------------------------------------------------------------
+# Request Password Reset Email
+# ------------------------------------------------------------
 request_reset_docs = extend_schema(
+    tags=["Authentication"],
     request=PasswordResetEmailRequest,
     responses={200: PasswordResetSimpleResponse}
 )
 
+# ------------------------------------------------------------
+# Perform Password Reset
+# ------------------------------------------------------------
 reset_docs = extend_schema(
+    tags=["Authentication"],
     request=DoResetRequest,
     responses={200: SimpleMessageResponse}
 )
