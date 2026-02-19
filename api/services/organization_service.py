@@ -50,20 +50,33 @@ def can_transition(current, new):
 # LIST ORGANIZATIONS
 # ============================================================
 
-def list_organizations():
-    """
-    Returns summarized list of all organizations,
-    including basic subscription details.
-    """
+def list_organizations(params):
+    search = params.get("search")
+    status_filter = params.get("status")
+    plan_filter = params.get("plan")
 
-    organizations = Organizations.objects.all().order_by("-created_at")
+    queryset = Organizations.objects.select_related().prefetch_related(
+        "organizationsubscription_set__plan"
+    ).order_by("-created_at")
+
+    if search:
+        queryset = queryset.filter(
+            Q(name__icontains=search) |
+            Q(subdomain__icontains=search)
+        )
+
+    if status_filter:
+        queryset = queryset.filter(status=status_filter)
+
+    if plan_filter:
+        queryset = queryset.filter(
+            organizationsubscription__plan__plan=plan_filter
+        )
 
     data = []
 
-    for org in organizations:
-        subscription = OrganizationSubscription.objects.filter(
-            organization=org
-        ).select_related("plan").first()
+    for org in queryset:
+        subscription = org.organizationsubscription_set.first()
 
         data.append({
             "id": org.organization_id,
@@ -79,7 +92,6 @@ def list_organizations():
         })
 
     return data
-
 
 # ============================================================
 # RETRIEVE ORGANIZATION DETAILS
