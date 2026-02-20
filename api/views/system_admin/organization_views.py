@@ -11,7 +11,8 @@ from ...services.organization_service import (
     create_organization,
     update_organization,
     change_organization_status,
-    delete_organization
+    delete_organization,
+    get_filtered_organizations, 
 )
 
 from api.pagination import StandardResultsSetPagination
@@ -60,15 +61,15 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
 
     @list_org
     def list(self, request):
-        """
-        Returns summarized list of all organizations.
-        """
         queryset = self.get_queryset()
 
         page = self.paginate_queryset(queryset)
         if page is not None:
             serializer = self.get_serializer(page, many=True)
             return self.get_paginated_response(serializer.data)
+
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
 
     # --------------------------------------------------------
     # RETRIEVE ORGANIZATION
