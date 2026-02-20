@@ -83,7 +83,7 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         - Admin users
         - Enabled modules
         """
-        org = self.get_object()                                                                                                                              
+        org = self.get_object()
         data = retrieve_organization(org)
 
         return Response(data)
@@ -100,7 +100,10 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         - Default free plan
         - Trial period
         """
-        serializer = OrganizationSerializer(data=request.data)
+        serializer = OrganizationSerializer(
+            data=request.data,
+            context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
 
         create_organization(serializer, request.user)
@@ -126,7 +129,8 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         serializer = OrganizationSerializer(
             org,
             data=request.data,
-            partial=partial
+            partial=partial,
+            context={"request": request}
         )
         serializer.is_valid(raise_exception=True)
 

@@ -203,35 +203,39 @@ def create_organization(serializer, request_user):
     - Admin organization mapping
     """
 
-    validated_data = serializer.validated_data
-
-    # Extract admin fields manually from request context
     request = serializer.context.get("request")
+    data = request.data
 
-    admin_first_name = request.data.get("first_name")
-    admin_last_name = request.data.get("last_name")
-    admin_email = request.data.get("email")
-    admin_password = request.data.get("password")
+    admin_first_name = data.get("first_name")
+    admin_last_name = data.get("last_name")
+    admin_email = data.get("email")
+    admin_password = data.get("password")
+    selected_plan = data.get("plan", "free").lower()
+
+    # Validate plan
+    plan_obj = Plan.objects.filter(plan=selected_plan, is_active=True).first()
+    if not plan_obj:
+        raise Exception(f"Plan '{selected_plan}' not found or inactive")
+
+    # Prevent duplicate admin
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+
+    if User.objects.filter(email=admin_email).exists():
+        raise Exception("Admin email already exists")
 
     # Create organization
     organization = serializer.save(status="active")
 
-    # Assign default plan
-    default_plan = Plan.objects.filter(plan="free").first()
-    if not default_plan:
-        raise Exception("Default free plan not found")
-
+    # Create subscription
     OrganizationSubscription.objects.create(
         organization=organization,
-        plan=default_plan,
+        plan=plan_obj,
         status="active",
         trial_ends_at=timezone.now() + timezone.timedelta(days=14)
     )
 
-    # Create Primary Admin User
-    from django.contrib.auth import get_user_model
-    User = get_user_model()
-
+    # Create primary admin user
     admin_user = User.objects.create_user(
         email=admin_email,
         password=admin_password,
@@ -240,7 +244,7 @@ def create_organization(serializer, request_user):
         is_active=True
     )
 
-    # Link Admin to Organization
+    # Link admin to organization
     OrganizationUsers.objects.create(
         organization=organization,
         user=admin_user,
@@ -268,7 +272,29 @@ def update_organization(serializer, org, user):
     Updates organization details.
     """
 
+    request = serializer.context.get("request")
+    new_plan_name = request.data.get("plan")
+
+    # Save org changes
     serializer.save()
+
+    # Handle plan change
+    if new_plan_name:
+        new_plan = Plan.objects.filter(
+            plan=new_plan_name.lower(),
+            is_active=True
+        ).first()
+
+        if not new_plan:
+            raise Exception("Invalid or inactive plan selected")
+
+        subscription = OrganizationSubscription.objects.filter(
+            organization=org
+        ).first()
+
+        if subscription and subscription.plan != new_plan:
+            subscription.plan = new_plan
+            subscription.save()
 
     ActivityLogs.objects.create(
         user=user,
