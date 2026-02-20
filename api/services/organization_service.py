@@ -133,10 +133,7 @@ def list_organizations(params):
 
 def retrieve_organization(org):
     """
-    Returns detailed organization information including:
-    - Billing info
-    - Active admins
-    - Enabled modules
+    Returns system-admin-safe organization dashboard view.
     """
 
     subscription = OrganizationSubscription.objects.filter(
@@ -148,41 +145,47 @@ def retrieve_organization(org):
         is_active=True
     ).select_related("user")
 
-    modules = OrganizationModules.objects.filter(
-        organization=org
-    ).select_related("module")
+    primary_admin = admins.first()
 
+    # ---- Derived Metrics ----
+    user_count = OrganizationUsers.objects.filter(
+        organization=org
+    ).count()
+
+    unit_count = org.units.count() if hasattr(org, "units") else 0
+
+    audience_count = getattr(org, "audience_count", 0)
+
+    # ---- Build Response ----
     return {
-        "organization": org,
-        "billing": {
-            "plan": (
-                subscription.plan.plan
-                if subscription and subscription.plan
-                else None
-            ),
-            "status": subscription.status if subscription else None,
-            "trial_ends_at": (
-                subscription.trial_ends_at if subscription else None
-            ),
-            "next_billing_date": (
+        "organizational_info": {
+            "name": org.name,
+            "official_email": org.official_email,
+            "organization_type": org.organization_type,
+            "industry_sector": org.industry_sector,
+            "subdomain": org.subdomain,
+            "country": org.country,
+            "city": org.city,
+            "amount_of_users": user_count,
+            "number_of_units": unit_count,
+            "number_of_audiences": audience_count,
+        },
+        "admin_info": {
+            "username": primary_admin.user.username if primary_admin else None,
+            "email": primary_admin.user.email if primary_admin else None,
+            "account_status": org.status,
+            "access_level": "Primary admin" if primary_admin else None,
+        },
+        "billing_info": {
+            "plan": subscription.plan.plan if subscription else None,
+            "amount": subscription.plan.price if subscription else None,
+            "next_due_date": (
                 subscription.next_billing_date if subscription else None
             ),
-        },
-        "admins": [
-            {
-                "user_id": admin.user.user_id,
-                "email": admin.user.email,
-                "is_active": admin.is_active
-            }
-            for admin in admins
-        ],
-        "modules": [
-            {
-                "module": mod.module.name,
-                "enabled": mod.is_enabled
-            }
-            for mod in modules
-        ]
+            "trial_ends_at": (
+                subscription.trial_ends_at if subscription else None
+            )
+        }
     }
 
 
@@ -193,25 +196,56 @@ def retrieve_organization(org):
 @transaction.atomic
 def create_organization(serializer, request_user):
     """
-    Creates a new organization and assigns:
-    - Default 'free' plan
-    - Active subscription
-    - 14-day trial period
+    Creates:
+    - Organization
+    - Default subscription (free plan)
+    - Primary admin user
+    - Admin organization mapping
     """
 
+    validated_data = serializer.validated_data
+
+    # Extract admin fields manually from request context
+    request = serializer.context.get("request")
+
+    admin_first_name = request.data.get("first_name")
+    admin_last_name = request.data.get("last_name")
+    admin_email = request.data.get("email")
+    admin_password = request.data.get("password")
+
+    # Create organization
     organization = serializer.save(status="active")
 
-    # Fetch default plan
+    # Assign default plan
     default_plan = Plan.objects.filter(plan="free").first()
     if not default_plan:
         raise Exception("Default free plan not found")
 
-    # Create subscription
     OrganizationSubscription.objects.create(
         organization=organization,
         plan=default_plan,
         status="active",
         trial_ends_at=timezone.now() + timezone.timedelta(days=14)
+    )
+
+    # Create Primary Admin User
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+
+    admin_user = User.objects.create_user(
+        email=admin_email,
+        password=admin_password,
+        first_name=admin_first_name,
+        last_name=admin_last_name,
+        is_active=True
+    )
+
+    # Link Admin to Organization
+    OrganizationUsers.objects.create(
+        organization=organization,
+        user=admin_user,
+        role="primary_admin",
+        is_active=True
     )
 
     # Log activity

@@ -12,7 +12,7 @@ from ...services.organization_service import (
     update_organization,
     change_organization_status,
     delete_organization,
-    get_filtered_organizations, 
+    get_filtered_organizations,
 )
 
 from api.pagination import StandardResultsSetPagination
@@ -83,17 +83,10 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         - Admin users
         - Enabled modules
         """
-        org = self.get_object()
+        org = self.get_object()                                                                                                                              
         data = retrieve_organization(org)
 
-        return Response({
-            "organization": OrganizationSerializer(
-                data["organization"]
-            ).data,
-            "billing": data["billing"],
-            "admins": data["admins"],
-            "modules": data["modules"]
-        })
+        return Response(data)
 
     # --------------------------------------------------------
     # CREATE ORGANIZATION
