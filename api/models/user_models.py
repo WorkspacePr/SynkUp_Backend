@@ -28,6 +28,8 @@ class Users(AbstractBaseUser, PermissionsMixin):
     user_id = models.BigAutoField(primary_key=True)
     username = models.CharField(max_length=255, unique=True)
     email = models.EmailField(unique=True)
+    first_name = models.CharField(max_length=150, blank=True, null=True)
+    last_name = models.CharField(max_length=150, blank=True, null=True)
 
     is_active = models.BooleanField(default=True)
     is_verified = models.BooleanField(default=False)

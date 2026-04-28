@@ -14,6 +14,9 @@ from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenRefreshView
 
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 
@@ -30,12 +33,13 @@ from api.docs.auth_docs import (
 )
 
 from api.services.auth_service import (
+    get_remember_me_refresh_lifetime,
     send_login_otp,
     verify_otp_and_login,
-    resend_login_otp,
+    resend_login_otp as resend_login_otp_service,
     logout_user_session,
-    request_password_reset,
-    reset_password
+    request_password_reset as request_password_reset_service,
+    reset_password as reset_password_service
 )
 
 import logging
@@ -73,7 +77,33 @@ def client_ip(request):
     return request.META.get("REMOTE_ADDR")
 
 
-REMEMBER_DAYS = 30
+REMEMBER_DAYS = 21
+
+
+class RememberMeTokenRefreshSerializer(TokenRefreshSerializer):
+    """
+    Preserve the extended remember-me refresh lifetime across token rotation.
+    """
+
+    def validate(self, attrs):
+        incoming_refresh = RefreshToken(attrs["refresh"])
+        remember = bool(incoming_refresh.get("remember", False))
+
+        data = super().validate(attrs)
+
+        if remember and "refresh" in data:
+            rotated_refresh = RefreshToken(data["refresh"])
+            rotated_refresh["remember"] = True
+            rotated_refresh.set_exp(
+                lifetime=get_remember_me_refresh_lifetime()
+            )
+            data["refresh"] = str(rotated_refresh)
+
+        return data
+
+
+class RememberMeTokenRefreshView(TokenRefreshView):
+    serializer_class = RememberMeTokenRefreshSerializer
 
 
 # ============================================================
@@ -140,11 +170,13 @@ def verify_login_otp(request):
 
     email = request.data.get("email")
     code = request.data.get("code")
+    remember = bool(request.data.get("remember", False))
 
     result, status_code = verify_otp_and_login(
         email,
         code,
-        request
+        request,
+        remember=remember
     )
 
     if status_code != status.HTTP_200_OK:
@@ -171,7 +203,7 @@ def resend_login_otp(request):
 
     email = request.data.get("email")
 
-    result, status_code = resend_login_otp(email, request)
+    result, status_code = resend_login_otp_service(email, request)
 
     return Response(result, status=status_code)
 
@@ -200,14 +232,14 @@ def logout_user(request):
 @request_reset_docs
 @api_view(['POST'])
 @permission_classes([AllowAny])
-def request_reset(request):
+def request_password_reset(request):
     """
     Sends password reset link to user's email.
     """
 
     email = request.data.get("email")
 
-    result = request_password_reset(email)
+    result = request_password_reset_service(email)
 
     return Response(result)
 
@@ -219,7 +251,7 @@ def request_reset(request):
 @reset_docs
 @api_view(['POST'])
 @permission_classes([AllowAny])
-def confirm_reset(request):
+def reset_password(request):
     """
     Validates reset token and updates password.
     """
@@ -228,7 +260,7 @@ def confirm_reset(request):
     token = request.data.get("token")
     new_password = request.data.get("new_password")
 
-    result, status_code = reset_password(
+    result, status_code = reset_password_service(
         uid,
         token,
         new_password,

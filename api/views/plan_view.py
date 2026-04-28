@@ -3,16 +3,33 @@ Plan Views
 Handles subscription plans and pricing
 """
 
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
-# from django.db.models import Q
 
 from ..models import Plan, Billing
-from ..serializers import PlanSerializer
+from ..permissions import IsSystemAdmin
+from ..serializers import PlanSerializer, PlanOptionSerializer
 
 
+@extend_schema_view(
+    list=extend_schema(tags=["System Admin - Plans"]),
+    retrieve=extend_schema(tags=["System Admin - Plans"]),
+    create=extend_schema(tags=["System Admin - Plans"]),
+    update=extend_schema(tags=["System Admin - Plans"]),
+    partial_update=extend_schema(tags=["System Admin - Plans"]),
+    destroy=extend_schema(tags=["System Admin - Plans"]),
+    toggle_status=extend_schema(tags=["System Admin - Plans"]),
+    organizations=extend_schema(tags=["System Admin - Plans"]),
+    statistics=extend_schema(tags=["System Admin - Plans"]),
+    update_pricing=extend_schema(tags=["System Admin - Plans"]),
+    active_plans=extend_schema(tags=["System Admin - Plans"]),
+    options=extend_schema(
+        tags=["System Admin - Plans"],
+        responses={200: PlanOptionSerializer(many=True)}
+    ),
+)
 class PlanViewSet(viewsets.ModelViewSet):
     """
     ViewSet for managing subscription plans
@@ -25,7 +42,7 @@ class PlanViewSet(viewsets.ModelViewSet):
 
     queryset = Plan.objects.all()
     serializer_class = PlanSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsSystemAdmin]
     lookup_field = "plan"  # Use plan name as lookup instead of ID
 
     def get_queryset(self):
@@ -268,4 +285,17 @@ class PlanViewSet(viewsets.ModelViewSet):
         """
         active_plans = Plan.objects.filter(is_active=True)
         serializer = self.get_serializer(active_plans, many=True)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=["get"], url_path="options")
+    def options(self, request):
+        """
+        Return plan options for system admin selectors.
+
+        Response shape:
+        - id: plan identifier
+        - name: human-readable plan name
+        """
+        plans = Plan.objects.filter(is_active=True).order_by("plan")
+        serializer = PlanOptionSerializer(plans, many=True)
         return Response(serializer.data)

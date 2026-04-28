@@ -1,0 +1,1803 @@
+openapi: 3.0.3
+info:
+  title: SyncUp API
+  version: 1.0.0
+  description: Multi-tenant Attendance & Organization Management API.
+paths:
+  /api/auth/login/:
+    post:
+      operationId: auth_login_create
+      description: |-
+        Authenticates credentials and sends OTP.
+        Does not return tokens directly.
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginStep1Response'
+          description: ''
+        '400':
+          description: Invalid credentials
+  /api/auth/login/verify-otp/:
+    post:
+      operationId: auth_login_verify_otp_create
+      description: Verifies OTP and returns JWT tokens if valid.
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyLoginOtpRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VerifyLoginOtpRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VerifyLoginOtpRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyLoginOtpResponse'
+          description: ''
+        '400':
+          description: Invalid or expired OTP
+  /api/auth/logout/:
+    post:
+      operationId: auth_logout_create
+      description: Logs out the authenticated user.
+      tags:
+      - Authentication
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleMessageResponse'
+          description: ''
+  /api/auth/password-reset/confirm/:
+    post:
+      operationId: auth_password_reset_confirm_create
+      description: Validates reset token and updates password.
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DoResetRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DoResetRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DoResetRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleMessageResponse'
+          description: ''
+  /api/auth/password-reset/request/:
+    post:
+      operationId: auth_password_reset_request_create
+      description: Sends password reset link to user's email.
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetEmailRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordResetEmailRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordResetEmailRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetSimpleResponse'
+          description: ''
+  /api/auth/register/:
+    post:
+      operationId: auth_register_create
+      description: Registers a new user.
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequestRequest'
+            examples:
+              RegisterExample:
+                value:
+                  username: john_doe
+                  email: john@email.com
+                  password: StrongPass123
+                  password_confirm: StrongPass123
+                summary: Register Example
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+              examples:
+                RegisterExample:
+                  value:
+                    username: john_doe
+                    email: john@email.com
+                    password: StrongPass123
+                    password_confirm: StrongPass123
+                  summary: Register Example
+          description: ''
+        '400':
+          description: Validation error
+  /api/auth/resend-otp/:
+    post:
+      operationId: auth_resend_otp_create
+      description: Resends login OTP.
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendLoginOtpRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ResendLoginOtpRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ResendLoginOtpRequestRequest'
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleMessageResponse'
+          description: ''
+  /api/auth/token/refresh/:
+    post:
+      operationId: auth_token_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RememberMeTokenRefreshRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RememberMeTokenRefreshRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RememberMeTokenRefreshRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RememberMeTokenRefresh'
+          description: ''
+  /api/system-admin/organizations/:
+    get:
+      operationId: system_admin_organizations_list
+      description: |-
+        System Admin Tenant Management
+
+        Responsibilities:
+        - List all organizations
+        - Retrieve organization details
+        - Create new organizations
+        - Update organizations
+        - Suspend / Reactivate organizations
+        - Soft delete organizations
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - System Admin - Organizations
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPaginatedOrganizationListResponseList'
+          description: ''
+    post:
+      operationId: system_admin_organizations_create
+      description: |-
+        Creates a new organization with:
+        - Active status
+        - Default free plan
+        - Trial period
+      tags:
+      - System Admin - Organizations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemAdminOrganizationUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SystemAdminOrganizationUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SystemAdminOrganizationUpsertRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleMessageResponse'
+          description: ''
+  /api/system-admin/organizations/{organization_id}/:
+    get:
+      operationId: system_admin_organizations_retrieve
+      description: |-
+        Returns full organization details including:
+        - Billing
+        - Admin users
+        - Enabled modules
+      parameters:
+      - in: path
+        name: organization_id
+        schema:
+          type: integer
+        description: A unique integer value identifying this organizations.
+        required: true
+      tags:
+      - System Admin - Organizations
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationRetrieveResponse'
+          description: ''
+    put:
+      operationId: system_admin_organizations_update
+      description: |-
+        Updates organization details.
+        Supports both full and partial updates.
+      parameters:
+      - in: path
+        name: organization_id
+        schema:
+          type: integer
+        description: A unique integer value identifying this organizations.
+        required: true
+      tags:
+      - System Admin - Organizations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemAdminOrganizationUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SystemAdminOrganizationUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SystemAdminOrganizationUpsertRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleMessageResponse'
+          description: ''
+    patch:
+      operationId: system_admin_organizations_partial_update
+      description: |-
+        System Admin Tenant Management
+
+        Responsibilities:
+        - List all organizations
+        - Retrieve organization details
+        - Create new organizations
+        - Update organizations
+        - Suspend / Reactivate organizations
+        - Soft delete organizations
+      parameters:
+      - in: path
+        name: organization_id
+        schema:
+          type: integer
+        description: A unique integer value identifying this organizations.
+        required: true
+      tags:
+      - system-admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedSystemAdminOrganizationUpsertRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedSystemAdminOrganizationUpsertRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedSystemAdminOrganizationUpsertRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemAdminOrganizationUpsert'
+          description: ''
+    delete:
+      operationId: system_admin_organizations_destroy
+      description: Soft deletes organization (status → deleted).
+      parameters:
+      - in: path
+        name: organization_id
+        schema:
+          type: integer
+        description: A unique integer value identifying this organizations.
+        required: true
+      tags:
+      - System Admin - Organizations
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleMessageResponse'
+          description: ''
+  /api/system-admin/organizations/{organization_id}/reactivate/:
+    post:
+      operationId: system_admin_organizations_reactivate_create
+      description: Reactivates a suspended or expired organization.
+      parameters:
+      - in: path
+        name: organization_id
+        schema:
+          type: integer
+        description: A unique integer value identifying this organizations.
+        required: true
+      tags:
+      - System Admin - Organizations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OrganizationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OrganizationRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleMessageResponse'
+          description: ''
+  /api/system-admin/organizations/{organization_id}/suspend/:
+    post:
+      operationId: system_admin_organizations_suspend_create
+      description: Suspends an active organization.
+      parameters:
+      - in: path
+        name: organization_id
+        schema:
+          type: integer
+        description: A unique integer value identifying this organizations.
+        required: true
+      tags:
+      - System Admin - Organizations
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OrganizationRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OrganizationRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleMessageResponse'
+          description: ''
+  /api/system-admin/plans/:
+    get:
+      operationId: system_admin_plans_list
+      description: |-
+        ViewSet for managing subscription plans
+
+        Provides:
+        - List/Create/Update/Delete subscription plans
+        - Toggle plan active status (suspend/activate)
+        - Plan statistics and organization counts
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - System Admin - Plans
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPlanList'
+          description: ''
+    post:
+      operationId: system_admin_plans_create
+      description: |-
+        ViewSet for managing subscription plans
+
+        Provides:
+        - List/Create/Update/Delete subscription plans
+        - Toggle plan active status (suspend/activate)
+        - Plan statistics and organization counts
+      tags:
+      - System Admin - Plans
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+          description: ''
+  /api/system-admin/plans/{plan}/:
+    get:
+      operationId: system_admin_plans_retrieve
+      description: |-
+        ViewSet for managing subscription plans
+
+        Provides:
+        - List/Create/Update/Delete subscription plans
+        - Toggle plan active status (suspend/activate)
+        - Plan statistics and organization counts
+      parameters:
+      - in: path
+        name: plan
+        schema:
+          type: string
+        description: A unique value identifying this Subscription Plan.
+        required: true
+      tags:
+      - System Admin - Plans
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+          description: ''
+    put:
+      operationId: system_admin_plans_update
+      description: |-
+        ViewSet for managing subscription plans
+
+        Provides:
+        - List/Create/Update/Delete subscription plans
+        - Toggle plan active status (suspend/activate)
+        - Plan statistics and organization counts
+      parameters:
+      - in: path
+        name: plan
+        schema:
+          type: string
+        description: A unique value identifying this Subscription Plan.
+        required: true
+      tags:
+      - System Admin - Plans
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+          description: ''
+    patch:
+      operationId: system_admin_plans_partial_update
+      description: |-
+        ViewSet for managing subscription plans
+
+        Provides:
+        - List/Create/Update/Delete subscription plans
+        - Toggle plan active status (suspend/activate)
+        - Plan statistics and organization counts
+      parameters:
+      - in: path
+        name: plan
+        schema:
+          type: string
+        description: A unique value identifying this Subscription Plan.
+        required: true
+      tags:
+      - System Admin - Plans
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedPlanRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedPlanRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedPlanRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+          description: ''
+    delete:
+      operationId: system_admin_plans_destroy
+      description: |-
+        Delete a subscription plan
+
+        Can only delete if organization_count is 0
+      parameters:
+      - in: path
+        name: plan
+        schema:
+          type: string
+        description: A unique value identifying this Subscription Plan.
+        required: true
+      tags:
+      - System Admin - Plans
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/system-admin/plans/{plan}/organizations/:
+    get:
+      operationId: system_admin_plans_organizations_retrieve
+      description: |-
+        Get list of organizations subscribed to this plan
+
+        Returns:
+        - Organization details
+        - Billing status
+      parameters:
+      - in: path
+        name: plan
+        schema:
+          type: string
+        description: A unique value identifying this Subscription Plan.
+        required: true
+      tags:
+      - System Admin - Plans
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+          description: ''
+  /api/system-admin/plans/{plan}/toggle_status/:
+    post:
+      operationId: system_admin_plans_toggle_status_create
+      description: |-
+        Toggle plan active status (suspend/activate)
+
+        Can only suspend if organization_count is 0
+        Can activate anytime
+      parameters:
+      - in: path
+        name: plan
+        schema:
+          type: string
+        description: A unique value identifying this Subscription Plan.
+        required: true
+      tags:
+      - System Admin - Plans
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+          description: ''
+  /api/system-admin/plans/{plan}/update_pricing/:
+    post:
+      operationId: system_admin_plans_update_pricing_create
+      description: |-
+        Update pricing for a subscription plan
+
+        Body params:
+        - amount_monthly: New monthly price (optional)
+        - amount_yearly: New yearly price (optional)
+      parameters:
+      - in: path
+        name: plan
+        schema:
+          type: string
+        description: A unique value identifying this Subscription Plan.
+        required: true
+      tags:
+      - System Admin - Plans
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+          description: ''
+  /api/system-admin/plans/active_plans/:
+    get:
+      operationId: system_admin_plans_active_plans_retrieve
+      description: |-
+        Get only active subscription plans
+        Useful for displaying available plans to users
+      tags:
+      - System Admin - Plans
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+          description: ''
+  /api/system-admin/plans/options/:
+    get:
+      operationId: system_admin_plans_options_list
+      description: |-
+        Return plan options for system admin selectors.
+
+        Response shape:
+        - id: plan identifier
+        - name: human-readable plan name
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - System Admin - Plans
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPlanOptionList'
+          description: ''
+  /api/system-admin/plans/statistics/:
+    get:
+      operationId: system_admin_plans_statistics_retrieve
+      description: |-
+        Get statistics across all subscription plans
+
+        Returns:
+        - Total plans
+        - Active plans
+        - Suspended plans
+        - Total organizations across all plans
+        - Revenue by plan
+      tags:
+      - System Admin - Plans
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+          description: ''
+components:
+  schemas:
+    DoResetRequestRequest:
+      type: object
+      properties:
+        uid:
+          type: string
+          minLength: 1
+        token:
+          type: string
+          minLength: 1
+        new_password:
+          type: string
+          minLength: 8
+      required:
+      - new_password
+      - token
+      - uid
+    LoginRequestRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+      required:
+      - email
+      - password
+    LoginStep1Response:
+      type: object
+      properties:
+        message:
+          type: string
+        user_id:
+          type: integer
+      required:
+      - message
+      - user_id
+    Organization:
+      type: object
+      properties:
+        organization_id:
+          type: integer
+          readOnly: true
+        plan:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          maxLength: 255
+        slug:
+          type: string
+          maxLength: 50
+          pattern: ^[-a-zA-Z0-9_]+$
+        subdomain:
+          type: string
+          maxLength: 255
+        official_email:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 254
+        organization_type:
+          type: string
+          maxLength: 50
+        industry_sector:
+          type: string
+          nullable: true
+          maxLength: 100
+        country:
+          type: string
+          nullable: true
+          maxLength: 100
+        city:
+          type: string
+          nullable: true
+          maxLength: 100
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - name
+      - organization_id
+      - organization_type
+      - plan
+      - slug
+      - subdomain
+      - updated_at
+    OrganizationRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: ^[-a-zA-Z0-9_]+$
+        subdomain:
+          type: string
+          minLength: 1
+          maxLength: 255
+        official_email:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 254
+        organization_type:
+          type: string
+          minLength: 1
+          maxLength: 50
+        industry_sector:
+          type: string
+          nullable: true
+          maxLength: 100
+        country:
+          type: string
+          nullable: true
+          maxLength: 100
+        city:
+          type: string
+          nullable: true
+          maxLength: 100
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+      required:
+      - name
+      - organization_type
+      - slug
+      - subdomain
+    OrganizationRetrieveAdminInfo:
+      type: object
+      properties:
+        first_name:
+          type: string
+          nullable: true
+        last_name:
+          type: string
+          nullable: true
+        username:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+        account_status:
+          type: string
+          nullable: true
+        access_level:
+          type: string
+          nullable: true
+      required:
+      - access_level
+      - account_status
+      - email
+      - first_name
+      - last_name
+      - username
+    OrganizationRetrieveBillingInfo:
+      type: object
+      properties:
+        plan:
+          type: string
+          nullable: true
+        amount_monthly:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        amount_yearly:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        next_due_date:
+          type: string
+          format: date-time
+          nullable: true
+        trial_ends_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - amount_monthly
+      - amount_yearly
+      - next_due_date
+      - plan
+      - trial_ends_at
+    OrganizationRetrieveEnabledModule:
+      type: object
+      properties:
+        module_id:
+          type: integer
+        module_name:
+          type: string
+      required:
+      - module_id
+      - module_name
+    OrganizationRetrieveFormData:
+      type: object
+      properties:
+        name:
+          type: string
+          nullable: true
+        official_email:
+          type: string
+          format: email
+          nullable: true
+        organization_type:
+          type: string
+          nullable: true
+        industry_sector:
+          type: string
+          nullable: true
+        country:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        subdomain:
+          type: string
+          nullable: true
+        plan:
+          type: string
+          nullable: true
+        first_name:
+          type: string
+          nullable: true
+        last_name:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+      required:
+      - city
+      - country
+      - email
+      - first_name
+      - industry_sector
+      - last_name
+      - name
+      - official_email
+      - organization_type
+      - plan
+      - subdomain
+    OrganizationRetrieveOrganizationalInfo:
+      type: object
+      properties:
+        name:
+          type: string
+          nullable: true
+        official_email:
+          type: string
+          format: email
+          nullable: true
+        organization_type:
+          type: string
+          nullable: true
+        industry_sector:
+          type: string
+          nullable: true
+        subdomain:
+          type: string
+          nullable: true
+        country:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        amount_of_users:
+          type: integer
+        number_of_units:
+          type: integer
+        number_of_audiences:
+          type: integer
+      required:
+      - amount_of_users
+      - city
+      - country
+      - industry_sector
+      - name
+      - number_of_audiences
+      - number_of_units
+      - official_email
+      - organization_type
+      - subdomain
+    OrganizationRetrieveResponse:
+      type: object
+      properties:
+        organizational_info:
+          $ref: '#/components/schemas/OrganizationRetrieveOrganizationalInfo'
+        admin_info:
+          $ref: '#/components/schemas/OrganizationRetrieveAdminInfo'
+        billing_info:
+          $ref: '#/components/schemas/OrganizationRetrieveBillingInfo'
+        enabled_modules:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganizationRetrieveEnabledModule'
+        form_data:
+          $ref: '#/components/schemas/OrganizationRetrieveFormData'
+      required:
+      - admin_info
+      - billing_info
+      - enabled_modules
+      - form_data
+      - organizational_info
+    PaginatedOrganizationListResponse:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Organization'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    PaginatedPaginatedOrganizationListResponseList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaginatedOrganizationListResponse'
+    PaginatedPlanList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Plan'
+    PaginatedPlanOptionList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanOption'
+    PasswordResetEmailRequestRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+      required:
+      - email
+    PasswordResetSimpleResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+      - message
+    PatchedPlanRequest:
+      type: object
+      description: Serializer for subscription plans
+      properties:
+        plan:
+          type: string
+          minLength: 1
+          maxLength: 100
+        amount_monthly:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          description: Monthly subscription price
+        amount_yearly:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          description: Yearly subscription price
+        is_active:
+          type: boolean
+          description: Whether this plan is active/available for subscription
+    PatchedSystemAdminOrganizationUpsertRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        official_email:
+          type: string
+          format: email
+          minLength: 1
+        organization_type:
+          type: string
+          minLength: 1
+          maxLength: 50
+        industry_sector:
+          type: string
+          minLength: 1
+          maxLength: 100
+        country:
+          type: string
+          minLength: 1
+          default: Nigeria
+          maxLength: 100
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+        subdomain:
+          type: string
+          minLength: 1
+          maxLength: 255
+        plan:
+          type: string
+          maxLength: 100
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 8
+        password_confirm:
+          type: string
+          writeOnly: true
+          minLength: 1
+    Plan:
+      type: object
+      description: Serializer for subscription plans
+      properties:
+        plan:
+          type: string
+          maxLength: 100
+        amount_monthly:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          description: Monthly subscription price
+        amount_yearly:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          description: Yearly subscription price
+        organization_count:
+          type: integer
+          readOnly: true
+          description: Number of organizations subscribed to this plan
+        is_active:
+          type: boolean
+          description: Whether this plan is active/available for subscription
+        status_display:
+          type: string
+          readOnly: true
+        can_suspend:
+          type: string
+          readOnly: true
+        can_delete:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount_monthly
+      - amount_yearly
+      - can_delete
+      - can_suspend
+      - created_at
+      - organization_count
+      - plan
+      - status_display
+      - updated_at
+    PlanOption:
+      type: object
+      properties:
+        id:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - name
+    PlanRequest:
+      type: object
+      description: Serializer for subscription plans
+      properties:
+        plan:
+          type: string
+          minLength: 1
+          maxLength: 100
+        amount_monthly:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          description: Monthly subscription price
+        amount_yearly:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          description: Yearly subscription price
+        is_active:
+          type: boolean
+          description: Whether this plan is active/available for subscription
+      required:
+      - amount_monthly
+      - amount_yearly
+      - plan
+    RegisterRequestRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          minLength: 8
+        password_confirm:
+          type: string
+          minLength: 1
+      required:
+      - email
+      - password
+      - password_confirm
+      - username
+    RegisterResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+        tokens:
+          $ref: '#/components/schemas/TokenPair'
+      required:
+      - message
+      - tokens
+      - user
+    RememberMeTokenRefresh:
+      type: object
+      description: Preserve the extended remember-me refresh lifetime across token
+        rotation.
+      properties:
+        refresh:
+          type: string
+        access:
+          type: string
+          readOnly: true
+      required:
+      - access
+      - refresh
+    RememberMeTokenRefreshRequest:
+      type: object
+      description: Preserve the extended remember-me refresh lifetime across token
+        rotation.
+      properties:
+        refresh:
+          type: string
+          minLength: 1
+      required:
+      - refresh
+    ResendLoginOtpRequestRequest:
+      type: object
+      properties:
+        user_id:
+          type: integer
+        email:
+          type: string
+          format: email
+          minLength: 1
+    SimpleMessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+      - message
+    StatusEnum:
+      enum:
+      - trial
+      - active
+      - suspended
+      - expired
+      - deleted
+      type: string
+      description: |-
+        * `trial` - Trial
+        * `active` - Active
+        * `suspended` - Suspended
+        * `expired` - Expired
+        * `deleted` - Deleted
+    SystemAdminOrganizationUpsert:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        official_email:
+          type: string
+          format: email
+        organization_type:
+          type: string
+          maxLength: 50
+        industry_sector:
+          type: string
+          maxLength: 100
+        country:
+          type: string
+          default: Nigeria
+          maxLength: 100
+        city:
+          type: string
+          maxLength: 100
+        subdomain:
+          type: string
+          maxLength: 255
+        plan:
+          type: string
+          maxLength: 100
+        first_name:
+          type: string
+          maxLength: 150
+        last_name:
+          type: string
+          maxLength: 150
+        email:
+          type: string
+          format: email
+      required:
+      - city
+      - email
+      - first_name
+      - industry_sector
+      - last_name
+      - name
+      - official_email
+      - organization_type
+      - subdomain
+    SystemAdminOrganizationUpsertRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        official_email:
+          type: string
+          format: email
+          minLength: 1
+        organization_type:
+          type: string
+          minLength: 1
+          maxLength: 50
+        industry_sector:
+          type: string
+          minLength: 1
+          maxLength: 100
+        country:
+          type: string
+          minLength: 1
+          default: Nigeria
+          maxLength: 100
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+        subdomain:
+          type: string
+          minLength: 1
+          maxLength: 255
+        plan:
+          type: string
+          maxLength: 100
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 8
+        password_confirm:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - city
+      - email
+      - first_name
+      - industry_sector
+      - last_name
+      - name
+      - official_email
+      - organization_type
+      - password
+      - password_confirm
+      - subdomain
+    TokenPair:
+      type: object
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
+    User:
+      type: object
+      properties:
+        user_id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        first_name:
+          type: string
+          nullable: true
+          maxLength: 150
+        last_name:
+          type: string
+          nullable: true
+          maxLength: 150
+        is_active:
+          type: boolean
+        is_verified:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        profile:
+          allOf:
+          - $ref: '#/components/schemas/UserProfile'
+          readOnly: true
+      required:
+      - created_at
+      - email
+      - profile
+      - updated_at
+      - user_id
+      - username
+    UserProfile:
+      type: object
+      properties:
+        profile_id:
+          type: integer
+          readOnly: true
+        full_name:
+          type: string
+          nullable: true
+          maxLength: 255
+        bio:
+          type: string
+          nullable: true
+        avatar_url:
+          type: string
+          nullable: true
+          maxLength: 255
+        contact_number:
+          type: string
+          nullable: true
+          maxLength: 50
+        address:
+          type: string
+          nullable: true
+          maxLength: 255
+        user:
+          type: integer
+      required:
+      - profile_id
+      - user
+    VerifyLoginOtpRequestRequest:
+      type: object
+      properties:
+        user_id:
+          type: integer
+        code:
+          type: string
+          minLength: 1
+          maxLength: 6
+        remember:
+          type: boolean
+          default: false
+      required:
+      - code
+      - user_id
+    VerifyLoginOtpResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        tokens:
+          $ref: '#/components/schemas/TokenPair'
+        user:
+          $ref: '#/components/schemas/User'
+      required:
+      - message
+      - tokens
+      - user
+servers:
+- url: http://127.0.0.1:8000
+  description: Local
+- url: https://synkup-backend.onrender.com
+  description: Render

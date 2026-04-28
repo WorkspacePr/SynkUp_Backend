@@ -11,6 +11,7 @@ from .auth_view import (
     verify_login_otp,
     resend_login_otp,
     logout_user,
+    RememberMeTokenRefreshView,
     request_password_reset,
     reset_password
 )
@@ -80,6 +81,7 @@ __all__ = [
     'verify_login_otp',
     'resend_login_otp',
     'logout_user',
+    'RememberMeTokenRefreshView',
     'request_password_reset',
     'reset_password',
     

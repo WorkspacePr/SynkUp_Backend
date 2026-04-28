@@ -24,8 +24,13 @@ from ..models import (
 
 from ..serializers import (
     OrganizationSerializer,
+    SystemAdminOrganizationUpsertSerializer,
     OrganizationUserSerializer,
     OrganizationModuleSerializer
+)
+from ..services.organization_service import (
+    create_organization,
+    update_organization,
 )
 
 
@@ -47,6 +52,11 @@ class OrganizationViewSet(viewsets.ModelViewSet):
     queryset = Organizations.objects.all()
     serializer_class = OrganizationSerializer
     permission_classes = [IsAuthenticated]
+
+    def get_serializer_class(self):
+        if self.action in ["create", "update", "partial_update"]:
+            return SystemAdminOrganizationUpsertSerializer
+        return OrganizationSerializer
 
     # --------------------------------------------------------
     # FILTER ORGANIZATIONS
@@ -70,28 +80,47 @@ class OrganizationViewSet(viewsets.ModelViewSet):
     # CREATE ORGANIZATION
     # --------------------------------------------------------
 
-    def perform_create(self, serializer):
+    def create(self, request, *args, **kwargs):
         """
-        Creates organization in 'trial' status
-        and automatically adds creator as member.
+        Creates organization with the same required payload
+        expected by the frontend create-organization form.
         """
+        serializer = self.get_serializer(
+            data=request.data,
+            context={"request": request}
+        )
+        serializer.is_valid(raise_exception=True)
 
-        organization = serializer.save(status='trial')
-
-        # Add creator as active organization member
-        OrganizationUsers.objects.create(
-            organization=organization,
-            user=self.request.user,
-            is_active=True
+        create_organization(
+            serializer,
+            request.user,
+            organization_status="trial"
         )
 
-        # Log activity
-        ActivityLogs.objects.create(
-            user=self.request.user,
-            action=f'Created organization: {organization.name}',
-            log_type='organization',
-            timestamp=timezone.now().isoformat()
+        return Response(
+            {"message": "Organization created successfully"},
+            status=status.HTTP_201_CREATED
         )
+
+    def update(self, request, pk=None, *args, **kwargs):
+        """
+        Updates organization details using the same required
+        create/edit payload as the frontend form.
+        """
+        partial = kwargs.pop("partial", False)
+        org = self.get_object()
+
+        serializer = self.get_serializer(
+            org,
+            data=request.data,
+            partial=partial,
+            context={"request": request}
+        )
+        serializer.is_valid(raise_exception=True)
+
+        update_organization(serializer, org, request.user)
+
+        return Response({"message": "Organization updated"})
 
     # ========================================================
     # MEMBER MANAGEMENT

@@ -6,7 +6,10 @@ from .models import (AttendanceSession, UserProfile, Users, Organizations,
                      LoginSessions, SupportTickets, TwoFactorAuth, PasswordResetRequests,
                      SystemHealth, SystemConfigurations, Settings, OrganizationConfigurations, OrganizationUsers)
 from django.contrib.auth import authenticate
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
+from django.utils.text import slugify
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
 
@@ -22,8 +25,8 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Users
-        fields = ['user_id', 'username', 'email', 'is_active', 'is_verified',
-                  'created_at', 'updated_at', 'profile']
+        fields = ['user_id', 'username', 'email', 'first_name', 'last_name',
+                  'is_active', 'is_verified', 'created_at', 'updated_at', 'profile']
         read_only_fields = ['user_id', 'created_at']
 
     def get_organization_roles(self, obj):
@@ -105,6 +108,212 @@ class OrganizationSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         validated_data['created_at'] = timezone.now().isoformat()
         return super().create(validated_data)
+
+
+class SystemAdminOrganizationUpsertSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=255)
+    official_email = serializers.EmailField()
+    organization_type = serializers.CharField(max_length=50)
+    industry_sector = serializers.CharField(max_length=100)
+    country = serializers.CharField(
+        max_length=100,
+        required=False,
+        default="Nigeria"
+    )
+    city = serializers.CharField(max_length=100)
+    subdomain = serializers.CharField(max_length=255)
+    plan = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True
+    )
+
+    first_name = serializers.CharField(max_length=150)
+    last_name = serializers.CharField(max_length=150)
+    email = serializers.EmailField()
+    password = serializers.CharField(
+        write_only=True,
+        min_length=8
+    )
+    password_confirm = serializers.CharField(
+        write_only=True
+    )
+
+    @staticmethod
+    def _resolve_default_plan():
+        """
+        Resolve the default plan for organization creation/update when
+        no plan is explicitly provided.
+        Preference order:
+        1. free trial naming variants
+        2. free naming variants
+        3. first active plan
+        """
+        preferred_names = [
+            "free trial",
+            "free_trial",
+            "free-trial",
+            "free",
+        ]
+
+        for candidate in preferred_names:
+            plan = Plan.objects.filter(
+                plan=candidate,
+                is_active=True
+            ).first()
+            if plan:
+                return plan
+
+        return Plan.objects.filter(is_active=True).order_by("plan").first()
+
+    def validate_plan(self, value):
+        normalized = (value or "").strip().lower()
+        if not normalized:
+            default_plan = self._resolve_default_plan()
+            if not default_plan:
+                raise serializers.ValidationError(
+                    "No active plan is available. Please create and activate a plan first."
+                )
+            return default_plan.plan
+
+        if not Plan.objects.filter(plan=normalized, is_active=True).exists():
+            raise serializers.ValidationError(
+                f"Plan '{normalized}' not found or inactive"
+            )
+        return normalized
+
+    def validate_subdomain(self, value):
+        normalized = slugify(value.strip())
+        if not normalized:
+            raise serializers.ValidationError("Subdomain is required")
+        return normalized.lower()
+
+    def validate_country(self, value):
+        normalized = (value or "Nigeria").strip().lower()
+        if normalized != "nigeria":
+            raise serializers.ValidationError("Only Nigeria is supported for now.")
+        return "Nigeria"
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+
+        required_personal_fields = [
+            "first_name",
+            "last_name",
+            "email",
+            "password",
+            "password_confirm",
+        ]
+
+        missing_fields = []
+        for field in required_personal_fields:
+            value = attrs.get(field)
+            if value in (None, ""):
+                missing_fields.append(field)
+
+        if missing_fields:
+            raise serializers.ValidationError({
+                field: "This field is required."
+                for field in missing_fields
+            })
+
+        password = attrs.get("password")
+        password_confirm = attrs.get("password_confirm")
+
+        if password or password_confirm:
+            if not password:
+                raise serializers.ValidationError({
+                    "password": "Password is required when confirming a password."
+                })
+            if not password_confirm:
+                raise serializers.ValidationError({
+                    "password_confirm": "Please confirm the password."
+                })
+            if password != password_confirm:
+                raise serializers.ValidationError({
+                    "password_confirm": "Passwords don't match"
+                })
+            try:
+                validate_password(password)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError({
+                    "password": list(exc.messages)
+                })
+
+        instance = getattr(self, "instance", None)
+        current_org_id = instance.organization_id if instance else None
+        current_admin_id = None
+
+        if instance:
+            current_admin = instance.organizationusers_set.select_related("user").filter(
+                is_active=True
+            ).first()
+            current_admin_id = current_admin.user_id if current_admin else None
+
+        subdomain = attrs.get("subdomain")
+        if subdomain:
+            subdomain_qs = Organizations.objects.exclude(
+                organization_id=current_org_id
+            ).filter(subdomain=subdomain)
+            if subdomain_qs.exists():
+                raise serializers.ValidationError({
+                    "subdomain": "An organization with this subdomain already exists."
+                })
+
+        resolved_name = attrs.get("name") or getattr(instance, "name", None)
+        resolved_subdomain = attrs.get("subdomain") or getattr(instance, "subdomain", None)
+
+        slug = self._generate_unique_slug(
+            resolved_name,
+            resolved_subdomain,
+            current_org_id
+        )
+        attrs["slug"] = slug
+
+        email = attrs.get("email")
+        if email:
+            email_qs = Users.objects.exclude(user_id=current_admin_id).filter(email=email)
+            if email_qs.exists():
+                raise serializers.ValidationError({
+                    "email": "A user with this email already exists."
+                })
+
+        attrs["country"] = self.validate_country(
+            attrs.get("country", getattr(instance, "country", "Nigeria"))
+        )
+
+        plan_value = attrs.get("plan")
+        if plan_value is None and instance is None:
+            default_plan = self._resolve_default_plan()
+            if not default_plan:
+                raise serializers.ValidationError({
+                    "plan": "No active plan is available. Please create and activate a plan first."
+                })
+            attrs["plan"] = default_plan.plan
+            attrs["plan_obj"] = default_plan
+        elif plan_value is not None:
+            normalized_plan = self.validate_plan(plan_value)
+            attrs["plan"] = normalized_plan
+            attrs["plan_obj"] = Plan.objects.get(plan=normalized_plan)
+
+        return attrs
+
+    @staticmethod
+    def _generate_unique_slug(name, subdomain, organization_id=None):
+        base_slug = slugify(name or subdomain or "")
+        if not base_slug:
+            base_slug = slugify(subdomain or "organization")
+
+        slug = base_slug
+        counter = 2
+
+        while Organizations.objects.exclude(
+            organization_id=organization_id
+        ).filter(slug=slug).exists():
+            slug = f"{base_slug}-{counter}"
+            counter += 1
+
+        return slug
 
 
 class UnitSerializer(serializers.ModelSerializer):
@@ -203,6 +412,18 @@ class PlanSerializer(serializers.ModelSerializer):
     def get_status_display(self, obj):
         """Get human-readable status"""
         return "Active" if obj.is_active else "Suspended"
+
+
+class PlanOptionSerializer(serializers.ModelSerializer):
+    id = serializers.CharField(source='plan', read_only=True)
+    name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Plan
+        fields = ['id', 'name']
+
+    def get_name(self, obj):
+        return obj.plan.title()
 
 
 class PlanCreateSerializer(serializers.ModelSerializer):

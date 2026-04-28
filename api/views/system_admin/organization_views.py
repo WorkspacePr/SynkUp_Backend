@@ -3,7 +3,10 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from ...models import Organizations
-from ...serializers import OrganizationSerializer
+from ...serializers import (
+    OrganizationSerializer,
+    SystemAdminOrganizationUpsertSerializer,
+)
 from ...permissions import IsSystemAdmin
 from ...services.organization_service import (
     list_organizations,
@@ -51,6 +54,11 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
     serializer_class = OrganizationSerializer
     permission_classes = [IsSystemAdmin]
     pagination_class = StandardResultsSetPagination
+
+    def get_serializer_class(self):
+        if self.action in ["create", "update", "partial_update"]:
+            return SystemAdminOrganizationUpsertSerializer
+        return OrganizationSerializer
 
     def get_queryset(self):
         return get_filtered_organizations(self.request.query_params)
@@ -100,7 +108,7 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         - Default free plan
         - Trial period
         """
-        serializer = OrganizationSerializer(
+        serializer = self.get_serializer(
             data=request.data,
             context={"request": request}
         )
@@ -126,7 +134,7 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         partial = kwargs.pop("partial", False)
         org = self.get_object()
 
-        serializer = OrganizationSerializer(
+        serializer = self.get_serializer(
             org,
             data=request.data,
             partial=partial,

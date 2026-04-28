@@ -32,8 +32,12 @@ class Organizations(models.Model):
     name = models.CharField(max_length=255)
     slug = models.SlugField(unique=True)
     subdomain = models.CharField(max_length=255, unique=True)
+    official_email = models.EmailField(blank=True, null=True)
 
     organization_type = models.CharField(max_length=50)
+    industry_sector = models.CharField(max_length=100, blank=True, null=True)
+    country = models.CharField(max_length=100, blank=True, null=True)
+    city = models.CharField(max_length=100, blank=True, null=True)
 
     # Current subscription / operational status
     status = models.CharField(

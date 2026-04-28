@@ -1,5 +1,9 @@
 import logging
 import os
+import base64
+import json
+from urllib import request as urllib_request
+from urllib.error import URLError, HTTPError
 from django.conf import settings
 
 log = logging.getLogger(__name__)
@@ -64,10 +68,54 @@ def send_html_email(subject, to_email, html, text=None, from_email=None):
                 return False
 
         except ImportError as e:
-            log.error(
-                f"mailjet_rest not installed: {e}. Install with: pip install mailjet-rest")
-            # Will fall through to SMTP method below
-            pass
+            log.warning(
+                f"mailjet_rest not installed: {e}. Falling back to direct Mailjet HTTP API.")
+
+            try:
+                payload = {
+                    "Messages": [
+                        {
+                            "From": {
+                                "Email": from_email,
+                                "Name": os.environ.get("EMAIL_FROM_NAME", "Your App"),
+                            },
+                            "To": [{"Email": to_email}],
+                            "Subject": subject,
+                            "TextPart": text or "Please view this email in HTML",
+                            "HTMLPart": html or "",
+                        }
+                    ]
+                }
+
+                auth_raw = f"{mailjet_key}:{mailjet_secret}".encode("utf-8")
+                auth_header = base64.b64encode(auth_raw).decode("ascii")
+
+                req = urllib_request.Request(
+                    url="https://api.mailjet.com/v3.1/send",
+                    data=json.dumps(payload).encode("utf-8"),
+                    method="POST",
+                    headers={
+                        "Authorization": f"Basic {auth_header}",
+                        "Content-Type": "application/json",
+                    },
+                )
+
+                with urllib_request.urlopen(req, timeout=getattr(settings, "EMAIL_TIMEOUT", 30)) as resp:
+                    status_code = resp.getcode()
+                    body = resp.read().decode("utf-8", errors="replace")
+
+                if 200 <= status_code < 300:
+                    log.info(
+                        f"Email sent successfully to {to_email} via Mailjet HTTP API")
+                    return True
+
+                log.error(
+                    f"Mailjet HTTP API error {status_code}: {body}")
+                return False
+            except (HTTPError, URLError, TimeoutError, OSError) as http_err:
+                log.exception(f"Mailjet HTTP API failed: {http_err}")
+                # Continue to SMTP fallback below
+                pass
         except Exception as e:
             log.exception(f"Mailjet API failed: {e}")
             return False
