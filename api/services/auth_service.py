@@ -13,6 +13,7 @@ Views should call these functions and return responses.
 
 import logging
 from base64 import urlsafe_b64encode, urlsafe_b64decode
+from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
@@ -35,6 +36,34 @@ from api.utils.emailing import send_html_email
 
 logger = logging.getLogger(__name__)
 token_generator = PasswordResetTokenGenerator()
+
+
+def get_remember_me_refresh_lifetime():
+    """
+    Lifetime for remember-me refresh tokens.
+    Defaults to 21 days unless overridden in settings.
+    """
+    return getattr(
+        settings,
+        "REMEMBER_ME_REFRESH_LIFETIME",
+        timedelta(days=21)
+    )
+
+
+def build_token_pair(user, remember=False):
+    """
+    Build access/refresh tokens, extending refresh lifetime when remember-me is enabled.
+    """
+    refresh = RefreshToken.for_user(user)
+
+    if remember:
+        refresh["remember"] = True
+        refresh.set_exp(lifetime=get_remember_me_refresh_lifetime())
+
+    return {
+        "refresh": str(refresh),
+        "access": str(refresh.access_token),
+    }
 
 
 # ============================================================
@@ -65,7 +94,7 @@ def send_login_otp(user, request):
 # LOGIN STEP 2 — VERIFY OTP & ISSUE TOKENS
 # ============================================================
 
-def verify_otp_and_login(email, code, request):
+def verify_otp_and_login(email, code, request, remember=False):
     """
     Verifies login OTP and authenticates user.
     Creates login session and returns JWT tokens.
@@ -121,16 +150,10 @@ def verify_otp_and_login(email, code, request):
         ip_address=request.META.get("REMOTE_ADDR")
     )
 
-    # Generate JWT tokens
-    refresh = RefreshToken.for_user(user)
-
     return {
         "message": "Login successful",
         "user": user,
-        "tokens": {
-            "refresh": str(refresh),
-            "access": str(refresh.access_token),
-        }
+        "tokens": build_token_pair(user, remember=remember)
     }, 200
 
 

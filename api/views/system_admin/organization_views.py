@@ -3,7 +3,10 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from ...models import Organizations
-from ...serializers import OrganizationSerializer
+from ...serializers import (
+    OrganizationSerializer,
+    SystemAdminOrganizationUpsertSerializer,
+)
 from ...permissions import IsSystemAdmin
 from ...services.organization_service import (
     list_organizations,
@@ -12,7 +15,7 @@ from ...services.organization_service import (
     update_organization,
     change_organization_status,
     delete_organization,
-    get_filtered_organizations, 
+    get_filtered_organizations,
 )
 
 from api.pagination import StandardResultsSetPagination
@@ -52,6 +55,11 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
     permission_classes = [IsSystemAdmin]
     pagination_class = StandardResultsSetPagination
 
+    def get_serializer_class(self):
+        if self.action in ["create", "update", "partial_update"]:
+            return SystemAdminOrganizationUpsertSerializer
+        return OrganizationSerializer
+
     def get_queryset(self):
         return get_filtered_organizations(self.request.query_params)
 
@@ -86,14 +94,7 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         org = self.get_object()
         data = retrieve_organization(org)
 
-        return Response({
-            "organization": OrganizationSerializer(
-                data["organization"]
-            ).data,
-            "billing": data["billing"],
-            "admins": data["admins"],
-            "modules": data["modules"]
-        })
+        return Response(data)
 
     # --------------------------------------------------------
     # CREATE ORGANIZATION
@@ -107,7 +108,10 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         - Default free plan
         - Trial period
         """
-        serializer = OrganizationSerializer(data=request.data)
+        serializer = self.get_serializer(
+            data=request.data,
+            context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
 
         create_organization(serializer, request.user)
@@ -130,10 +134,11 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         partial = kwargs.pop("partial", False)
         org = self.get_object()
 
-        serializer = OrganizationSerializer(
+        serializer = self.get_serializer(
             org,
             data=request.data,
-            partial=partial
+            partial=partial,
+            context={"request": request}
         )
         serializer.is_valid(raise_exception=True)
 

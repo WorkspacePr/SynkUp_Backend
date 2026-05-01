@@ -16,6 +16,7 @@ Views should call these functions and return responses.
 from django.utils import timezone
 from django.db import transaction
 from django.db.models import Q
+from rest_framework.exceptions import ValidationError
 
 from api.models import (
     Organizations,
@@ -23,8 +24,32 @@ from api.models import (
     OrganizationUsers,
     OrganizationModules,
     ActivityLogs,
-    Plan
+    Plan,
+    Users
 )
+
+
+def resolve_default_plan():
+    """
+    Returns the default active plan for organization subscriptions.
+    Preference order:
+    - free trial variants
+    - free variants
+    - first active plan
+    """
+    preferred_names = [
+        "free trial",
+        "free_trial",
+        "free-trial",
+        "free",
+    ]
+
+    for candidate in preferred_names:
+        plan = Plan.objects.filter(plan=candidate, is_active=True).first()
+        if plan:
+            return plan
+
+    return Plan.objects.filter(is_active=True).order_by("plan").first()
 
 
 # ============================================================
@@ -60,7 +85,7 @@ def get_filtered_organizations(params):
     status_filter = params.get("status")
     plan_filter = params.get("plan")
 
-    queryset = Organizations.objects.all().order_by("-created_at")
+    queryset = Organizations.objects.exclude(status="deleted").order_by("-created_at")
 
     if search:
         queryset = queryset.filter(
@@ -109,7 +134,7 @@ def list_organizations(params):
     data = []
 
     for org in queryset:
-        subscription = org.organizationsubscription_set.first()
+        subscription = getattr(org, "organizationsubscription", None)
 
         data.append({
             "id": org.organization_id,
@@ -133,10 +158,7 @@ def list_organizations(params):
 
 def retrieve_organization(org):
     """
-    Returns detailed organization information including:
-    - Billing info
-    - Active admins
-    - Enabled modules
+    Returns system-admin-safe organization dashboard view.
     """
 
     subscription = OrganizationSubscription.objects.filter(
@@ -148,41 +170,86 @@ def retrieve_organization(org):
         is_active=True
     ).select_related("user")
 
-    modules = OrganizationModules.objects.filter(
+    primary_admin = admins.first()
+
+    # ---- Derived Metrics ----
+    user_count = OrganizationUsers.objects.filter(
         organization=org
+    ).count()
+
+    unit_count = org.units.count() if hasattr(org, "units") else 0
+
+    audience_count = org.audiences.count() if hasattr(org, "audiences") else 0
+    enabled_modules = OrganizationModules.objects.filter(
+        organization=org,
+        is_enabled=True
     ).select_related("module")
 
+    # ---- Build Response ----
+    default_plan = resolve_default_plan()
+    resolved_plan = (
+        subscription.plan.plan
+        if subscription and subscription.plan
+        else (default_plan.plan if default_plan else None)
+    )
+
     return {
-        "organization": org,
-        "billing": {
-            "plan": (
-                subscription.plan.plan
-                if subscription and subscription.plan
-                else None
+        "organizational_info": {
+            "name": org.name,
+            "official_email": org.official_email,
+            "organization_type": org.organization_type,
+            "industry_sector": org.industry_sector,
+            "subdomain": org.subdomain,
+            "country": org.country,
+            "city": org.city,
+            "amount_of_users": user_count,
+            "number_of_units": unit_count,
+            "number_of_audiences": audience_count,
+        },
+        "admin_info": {
+            "first_name": primary_admin.user.first_name if primary_admin else None,
+            "last_name": primary_admin.user.last_name if primary_admin else None,
+            "username": primary_admin.user.username if primary_admin else None,
+            "email": primary_admin.user.email if primary_admin else None,
+            "account_status": org.status,
+            "access_level": "Primary admin" if primary_admin else None,
+        },
+        "billing_info": {
+            "plan": resolved_plan,
+            "amount_monthly": (
+                subscription.plan.amount_monthly if subscription and subscription.plan else None
             ),
-            "status": subscription.status if subscription else None,
-            "trial_ends_at": (
-                subscription.trial_ends_at if subscription else None
+            "amount_yearly": (
+                subscription.plan.amount_yearly if subscription and subscription.plan else None
             ),
-            "next_billing_date": (
+            "next_due_date": (
                 subscription.next_billing_date if subscription else None
             ),
+            "trial_ends_at": (
+                subscription.trial_ends_at if subscription else None
+            )
         },
-        "admins": [
+        "enabled_modules": [
             {
-                "user_id": admin.user.user_id,
-                "email": admin.user.email,
-                "is_active": admin.is_active
+                "module_id": mod.module.module_id,
+                "module_name": mod.module.module_name,
             }
-            for admin in admins
+            for mod in enabled_modules
+            if mod.module
         ],
-        "modules": [
-            {
-                "module": mod.module.name,
-                "enabled": mod.is_enabled
-            }
-            for mod in modules
-        ]
+        "form_data": {
+            "name": org.name,
+            "official_email": org.official_email,
+            "organization_type": org.organization_type,
+            "industry_sector": org.industry_sector,
+            "country": org.country,
+            "city": org.city,
+            "subdomain": org.subdomain,
+            "plan": resolved_plan,
+            "first_name": primary_admin.user.first_name if primary_admin else None,
+            "last_name": primary_admin.user.last_name if primary_admin else None,
+            "email": primary_admin.user.email if primary_admin else None,
+        }
     }
 
 
@@ -191,27 +258,67 @@ def retrieve_organization(org):
 # ============================================================
 
 @transaction.atomic
-def create_organization(serializer, request_user):
+def create_organization(serializer, request_user, organization_status="active"):
     """
-    Creates a new organization and assigns:
-    - Default 'free' plan
-    - Active subscription
-    - 14-day trial period
+    Creates:
+    - Organization
+    - Default subscription (free plan)
+    - Primary admin user
+    - Admin organization mapping
     """
 
-    organization = serializer.save(status="active")
+    data = serializer.validated_data
 
-    # Fetch default plan
-    default_plan = Plan.objects.filter(plan="free").first()
-    if not default_plan:
-        raise Exception("Default free plan not found")
+    admin_first_name = data["first_name"]
+    admin_last_name = data["last_name"]
+    admin_email = data["email"]
+    admin_password = data["password"]
+    plan_obj = data.get("plan_obj") or resolve_default_plan()
+    if not plan_obj:
+        raise ValidationError({
+            "plan": "No active plan is available. Please create and activate a plan first."
+        })
+
+    # Create organization
+    organization = Organizations.objects.create(
+        name=data["name"],
+        slug=data["slug"],
+        subdomain=data["subdomain"],
+        official_email=data["official_email"],
+        organization_type=data["organization_type"],
+        industry_sector=data["industry_sector"],
+        country=data["country"],
+        city=data["city"],
+        status=organization_status,
+    )
 
     # Create subscription
     OrganizationSubscription.objects.create(
         organization=organization,
-        plan=default_plan,
+        plan=plan_obj,
         status="active",
         trial_ends_at=timezone.now() + timezone.timedelta(days=14)
+    )
+
+    # Create primary admin user
+    admin_user = Users.objects.create_user(
+        email=admin_email,
+        password=admin_password,
+        username=build_unique_username(
+            admin_first_name,
+            admin_last_name,
+            admin_email
+        ),
+        first_name=admin_first_name,
+        last_name=admin_last_name,
+        is_active=True
+    )
+
+    # Link admin to organization
+    OrganizationUsers.objects.create(
+        organization=organization,
+        user=admin_user,
+        is_active=True
     )
 
     # Log activity
@@ -234,7 +341,55 @@ def update_organization(serializer, org, user):
     Updates organization details.
     """
 
-    serializer.save()
+    data = serializer.validated_data
+
+    org.name = data.get("name", org.name)
+    org.slug = data.get("slug", org.slug)
+    org.subdomain = data.get("subdomain", org.subdomain)
+    org.official_email = data.get("official_email", org.official_email)
+    org.organization_type = data.get("organization_type", org.organization_type)
+    org.industry_sector = data.get("industry_sector", org.industry_sector)
+    org.country = data.get("country", org.country)
+    org.city = data.get("city", org.city)
+    org.save()
+
+    plan_obj = data.get("plan_obj") or resolve_default_plan()
+    subscription_defaults = {
+        "status": "active",
+        "trial_ends_at": timezone.now() + timezone.timedelta(days=14),
+        "plan": plan_obj,
+    }
+
+    subscription, _ = OrganizationSubscription.objects.get_or_create(
+        organization=org,
+        defaults=subscription_defaults
+    )
+
+    if plan_obj and subscription.plan != plan_obj:
+        subscription.plan = plan_obj
+        subscription.save(update_fields=["plan"])
+
+    primary_admin = OrganizationUsers.objects.filter(
+        organization=org,
+        is_active=True
+    ).select_related("user").first()
+
+    if primary_admin:
+        admin_user = primary_admin.user
+        admin_user.email = data.get("email", admin_user.email)
+        admin_user.first_name = data.get("first_name", admin_user.first_name)
+        admin_user.last_name = data.get("last_name", admin_user.last_name)
+        admin_user.username = build_unique_username(
+            admin_user.first_name,
+            admin_user.last_name,
+            admin_user.email,
+            exclude_user_id=admin_user.user_id
+        )
+
+        if data.get("password"):
+            admin_user.set_password(data["password"])
+
+        admin_user.save()
 
     ActivityLogs.objects.create(
         user=user,
@@ -244,6 +399,25 @@ def update_organization(serializer, org, user):
     )
 
     return org
+
+
+def build_unique_username(first_name, last_name, email, exclude_user_id=None):
+    base_username = (
+        f"{(first_name or '').strip()}.{(last_name or '').strip()}".strip(".")
+    ).lower()
+    base_username = base_username.replace(" ", ".")
+
+    if not base_username:
+        base_username = email.split("@")[0].lower()
+
+    username = base_username
+    counter = 2
+
+    while Users.objects.exclude(user_id=exclude_user_id).filter(username=username).exists():
+        username = f"{base_username}{counter}"
+        counter += 1
+
+    return username
 
 
 # ============================================================

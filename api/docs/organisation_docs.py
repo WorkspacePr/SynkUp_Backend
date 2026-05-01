@@ -3,10 +3,14 @@ Organization API Documentation
 Using drf-spectacular for OpenAPI schema generation.
 """
 
-from drf_spectacular.utils import extend_schema, OpenApiResponse, OpenApiExample
+from drf_spectacular.utils import extend_schema
 from api.serializers_docs import (
-    OrganizationSerializer,
     SimpleMessageResponse,
+    PaginatedOrganizationListResponse,
+    OrganizationRetrieveResponse,
+)
+from api.serializers import (
+    SystemAdminOrganizationUpsertSerializer,
 )
 
 # ------------------------------------------------------------
@@ -14,7 +18,7 @@ from api.serializers_docs import (
 # ------------------------------------------------------------
 list_org = extend_schema(
     tags=["System Admin - Organizations"],
-    responses={200: OrganizationSerializer(many=True)}
+    responses={200: PaginatedOrganizationListResponse}
 )
 
 # ------------------------------------------------------------
@@ -22,7 +26,7 @@ list_org = extend_schema(
 # ------------------------------------------------------------
 retrieve_org = extend_schema(
     tags=["System Admin - Organizations"],
-    responses={200: OpenApiResponse(description="Organization details")}
+    responses={200: OrganizationRetrieveResponse}
 )
 
 # ------------------------------------------------------------
@@ -30,7 +34,7 @@ retrieve_org = extend_schema(
 # ------------------------------------------------------------
 create_org = extend_schema(
     tags=["System Admin - Organizations"],
-    request=OrganizationSerializer,
+    request=SystemAdminOrganizationUpsertSerializer,
     responses={201: SimpleMessageResponse}
 )
 
@@ -39,6 +43,7 @@ create_org = extend_schema(
 # ------------------------------------------------------------
 update_org = extend_schema(
     tags=["System Admin - Organizations"],
+    request=SystemAdminOrganizationUpsertSerializer,
     responses={200: SimpleMessageResponse}
 )
 
