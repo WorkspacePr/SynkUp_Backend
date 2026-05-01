@@ -128,15 +128,17 @@ class SystemAdminOrganizationUpsertSerializer(serializers.Serializer):
         allow_blank=True
     )
 
-    first_name = serializers.CharField(max_length=150)
-    last_name = serializers.CharField(max_length=150)
-    email = serializers.EmailField()
+    first_name = serializers.CharField(max_length=150, required=False)
+    last_name = serializers.CharField(max_length=150, required=False)
+    email = serializers.EmailField(required=False)
     password = serializers.CharField(
         write_only=True,
-        min_length=8
+        min_length=8,
+        required=False
     )
     password_confirm = serializers.CharField(
-        write_only=True
+        write_only=True,
+        required=False
     )
 
     @staticmethod
@@ -197,25 +199,29 @@ class SystemAdminOrganizationUpsertSerializer(serializers.Serializer):
     def validate(self, attrs):
         attrs = super().validate(attrs)
 
-        required_personal_fields = [
-            "first_name",
-            "last_name",
-            "email",
-            "password",
-            "password_confirm",
-        ]
+        instance = getattr(self, "instance", None)
+        is_create = instance is None
 
-        missing_fields = []
-        for field in required_personal_fields:
-            value = attrs.get(field)
-            if value in (None, ""):
-                missing_fields.append(field)
+        if is_create:
+            required_personal_fields = [
+                "first_name",
+                "last_name",
+                "email",
+                "password",
+                "password_confirm",
+            ]
 
-        if missing_fields:
-            raise serializers.ValidationError({
-                field: "This field is required."
-                for field in missing_fields
-            })
+            missing_fields = []
+            for field in required_personal_fields:
+                value = attrs.get(field)
+                if value in (None, ""):
+                    missing_fields.append(field)
+
+            if missing_fields:
+                raise serializers.ValidationError({
+                    field: "This field is required."
+                    for field in missing_fields
+                })
 
         password = attrs.get("password")
         password_confirm = attrs.get("password_confirm")
@@ -240,7 +246,6 @@ class SystemAdminOrganizationUpsertSerializer(serializers.Serializer):
                     "password": list(exc.messages)
                 })
 
-        instance = getattr(self, "instance", None)
         current_org_id = instance.organization_id if instance else None
         current_admin_id = None
 
