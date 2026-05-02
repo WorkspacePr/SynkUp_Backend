@@ -301,7 +301,7 @@ LOGGING = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "SyncUp API",
+    "TITLE": "SynkUp API",
     "DESCRIPTION": "Multi-tenant Attendance & Organization Management API.",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,

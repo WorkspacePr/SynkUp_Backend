@@ -1,6 +1,7 @@
 import random
 import logging
 from datetime import timedelta
+from django.template.loader import render_to_string
 from django.utils import timezone
 from django.contrib.auth.hashers import make_password, check_password
 from ..models import EmailOTPCodes
@@ -20,17 +21,14 @@ def generate_otp():
 def send_otp_email(email, code, purpose):
     """Send OTP email to user"""
     subject = "Your Verification Code"
-    html_body = f"""
-    <div style="font-family:Arial,sans-serif; padding: 20px; max-width: 600px;">
-      <p>Hello,</p>
-      <p>Your {purpose.replace('_', ' ')} verification code is:</p>
-      <p style="font-size:32px; font-weight:bold; color:#4CAF50; letter-spacing:5px; text-align:center;">{code}</p>
-      <p>This code expires in {OTP_TTL_MINUTES} minutes.</p>
-      <p style="color:#666; font-size:12px;">If you didn't request this code, please ignore this email.</p>
-      <hr style="border:1px solid #eee; margin:20px 0;"/>
-      <p style="color:#999; font-size:12px;">SynkUp Security System</p>
-    </div>
-    """
+    context = {
+        "otp_code_spaced": f"{code[:3]} {code[3:]}",
+        "expires_minutes": OTP_TTL_MINUTES,
+        "expires_timer": f"{OTP_TTL_MINUTES:02d}:00",
+        "support_email": "support@synkup.app",
+        "year": timezone.now().year,
+    }
+    html_body = render_to_string("emails/otp_verification.html", context)
     text_body = f"Your {purpose} verification code is {code} (expires in {OTP_TTL_MINUTES} minutes)."
     
     ok = send_html_email(subject, email, html_body, text_body)

@@ -18,6 +18,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
+from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
 
@@ -254,14 +255,20 @@ def request_password_reset(email):
         f"?uid={uidb64}&token={token}"
     )
 
-    # Email content
-    html = f"""
-        <p>Hello,</p>
-        <p>Click below to reset your password:</p>
-        <a href="{reset_url}">Reset Password</a>
-    """
-
-    send_html_email("Reset your password", user.email, html)
+    context = {
+        "reset_link": reset_url,
+        "expires_minutes": 15,
+        "support_email": "support@synkup.app",
+        "year": timezone.now().year,
+    }
+    html = render_to_string("emails/password_reset.html", context)
+    text = (
+        "We received a password reset request.\n\n"
+        f"Use this link within {context['expires_minutes']} minutes:\n"
+        f"{reset_url}\n\n"
+        "If you did not request this, you can ignore this email."
+    )
+    send_html_email("Reset your password", user.email, html, text)
 
     return {"message": "If the email exists, a reset link will be sent."}
 

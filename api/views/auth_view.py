@@ -29,7 +29,8 @@ from api.docs.auth_docs import (
     resend_otp_docs,
     logout_docs,
     request_reset_docs,
-    reset_docs
+    reset_docs,
+    profile_docs
 )
 
 from api.services.auth_service import (
@@ -268,3 +269,33 @@ def reset_password(request):
     )
 
     return Response(result, status=status_code)
+
+
+# ============================================================
+# AUTHENTICATED USER PROFILE
+# ============================================================
+
+@profile_docs
+@api_view(['GET', 'PATCH'])
+@permission_classes([IsAuthenticated])
+def profile(request):
+    """
+    Gets or updates the authenticated user's profile.
+    """
+
+    if request.method == 'GET':
+        return Response({
+            "user": UserSerializer(request.user).data
+        })
+
+    serializer = UserSerializer(
+        request.user,
+        data=request.data,
+        partial=True
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+
+    return Response({
+        "user": serializer.data
+    })

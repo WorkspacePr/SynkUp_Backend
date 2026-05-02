@@ -16,6 +16,7 @@ from api.serializers_docs import (
     PasswordResetEmailRequest,
     PasswordResetSimpleResponse,
     DoResetRequest,
+    ProfileResponse,
 )
 
 # ------------------------------------------------------------
@@ -101,4 +102,12 @@ reset_docs = extend_schema(
     tags=["Authentication"],
     request=DoResetRequest,
     responses={200: SimpleMessageResponse}
+)
+
+# ------------------------------------------------------------
+# Authenticated User Profile
+# ------------------------------------------------------------
+profile_docs = extend_schema(
+    tags=["Authentication"],
+    responses={200: ProfileResponse}
 )

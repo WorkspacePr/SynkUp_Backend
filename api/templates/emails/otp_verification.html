@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+  <head>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <title>Your Verification Code</title>
+  </head>
+  <body style="margin:0;padding:0;background:#f3f4f6;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f3f4f6;">
+      <tr>
+        <td align="center" style="padding:24px 8px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:600px;max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="background:#1e2938;padding:24px 40px;">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td valign="middle" style="width:36px;height:36px;border-radius:9px;background:#0d9488;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:700;text-align:center;line-height:36px;">S</td>
+                    <td width="10"></td>
+                    <td valign="middle" style="font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:800;color:#ffffff;letter-spacing:-0.3px;">Synkup</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:40px;background:#ffffff;">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                  <tr>
+                    <td style="width:64px;height:64px;border-radius:20px;background:#f0fdfa;border:1px solid #99f6e4;text-align:center;font-size:30px;line-height:64px;">&#128274;</td>
+                  </tr>
+                  <tr><td height="22"></td></tr>
+                  <tr>
+                    <td style="font-family:Arial,Helvetica,sans-serif;font-size:32px;line-height:1.2;font-weight:800;color:#1e2938;">Verify your identity</td>
+                  </tr>
+                  <tr><td height="12"></td></tr>
+                  <tr>
+                    <td style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.65;color:#6b7280;">Use the one-time code below to complete your verification. This code was requested for your Synkup account.</td>
+                  </tr>
+                  <tr><td height="32"></td></tr>
+                  <tr>
+                    <td style="font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.4;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#9ca3af;">Your verification code</td>
+                  </tr>
+                  <tr><td height="10"></td></tr>
+                  <tr>
+                    <td>
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f3f4f6;border:1px solid #e5e7eb;border-radius:14px;">
+                        <tr>
+                          <td style="padding:24px 24px 20px 24px;font-family:Arial,Helvetica,sans-serif;font-size:42px;line-height:1;font-weight:800;color:#0d9488;letter-spacing:8px;">{{ otp_code_spaced }}</td>
+                          <td align="right" style="padding:20px 24px;font-family:Arial,Helvetica,sans-serif;">
+                            <div style="font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#9ca3af;line-height:1.4;">Expires in</div>
+                            <div style="font-size:22px;font-weight:800;color:#1e2938;line-height:1.2;">{{ expires_timer }}</div>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  <tr><td height="12"></td></tr>
+                  <tr>
+                    <td style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6;color:#9ca3af;">&#9201; This code expires in {{ expires_minutes }} minutes and can only be used once.</td>
+                  </tr>
+                  <tr><td height="28"></td></tr>
+                  <tr>
+                    <td style="border-top:1px solid #f3f4f6;"></td>
+                  </tr>
+                  <tr><td height="28"></td></tr>
+                  <tr>
+                    <td style="background:#fffbeb;border-left:3px solid #f59e0b;border-radius:0 10px 10px 0;padding:14px 16px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6;color:#92400e;">
+                      <strong>Didn't request this?</strong> If you didn't initiate this request, you can safely ignore this email. Someone may have entered your email by mistake. Your account remains secure.
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="background:#1e2938;padding:24px 40px;border-radius:0 0 16px 16px;">
+                <div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#6b7280;">
+                  {{ year }} Synkup. All rights reserved.<br />
+                  You received this email because a verification was requested on your account.<br />
+                  Need help? <a href="mailto:{{ support_email }}" style="color:#0d9488;text-decoration:none;">{{ support_email }}</a>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
