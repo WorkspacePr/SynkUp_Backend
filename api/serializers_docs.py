@@ -72,6 +72,10 @@ class DoResetRequest(serializers.Serializer):
     new_password = serializers.CharField(min_length=8)
 
 
+class ProfileResponse(serializers.Serializer):
+    user = UserSerializer()
+
+
 class PaginatedOrganizationListResponse(serializers.Serializer):
     count = serializers.IntegerField()
     next = serializers.CharField(allow_null=True)

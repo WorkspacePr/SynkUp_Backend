@@ -13,7 +13,8 @@ from .auth_view import (
     logout_user,
     RememberMeTokenRefreshView,
     request_password_reset,
-    reset_password
+    reset_password,
+    profile
 )
 
 # User management views
@@ -84,6 +85,7 @@ __all__ = [
     'RememberMeTokenRefreshView',
     'request_password_reset',
     'reset_password',
+    'profile',
     
     # Users
     'UserViewSet',
