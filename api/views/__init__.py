@@ -73,6 +73,8 @@ from .security_view import (
 # Plan views
 from .plan_view import PlanViewSet
 
+# System Admin - Module views
+from .system_admin.module_views import SystemAdminModuleViewSet
 # This makes all views available when someone does:
 # from api.views import register_user, UserViewSet, etc.
 __all__ = [
@@ -132,4 +134,7 @@ __all__ = [
     
     # Plans
     'PlanViewSet',
+
+    # System Admin - Modules
+    'SystemAdminModuleViewSet',
 ]

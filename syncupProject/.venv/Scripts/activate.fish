@@ -33,7 +33,7 @@ end
 # Unset irrelevant variables.
 deactivate nondestructive
 
-set -gx VIRTUAL_ENV 'C:\Users\User\SyncUp\syncupProject\.venv'
+set -gx VIRTUAL_ENV 'C:\Users\User\Documents\Dynamite Workspace\SynkUp_Backend\syncupProject\.venv'
 
 set -gx _OLD_VIRTUAL_PATH $PATH
 set -gx PATH "$VIRTUAL_ENV/"Scripts $PATH

@@ -77,7 +77,7 @@ from .report_models import Reports
 from .support_models import SupportTickets
 
 # 13. Plan models (reference Organizations)
-from .plan_models import Plan
+from .plan_models import Plan, PlanModule
 
 # Attendance models
 from .attendance_models import (
