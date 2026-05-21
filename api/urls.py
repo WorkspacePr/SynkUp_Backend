@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 from . import views
 
 from .views.system_admin.organization_views import SystemAdminOrganizationViewSet
+from .views.system_admin.module_views import SystemAdminModuleViewSet
 
 from drf_spectacular.views import (
     SpectacularAPIView,
@@ -24,7 +25,11 @@ router.register(
     views.PlanViewSet,
     basename='system-admin-plans'
 )
-
+router.register(
+    r'system-admin/modules',
+    SystemAdminModuleViewSet,
+    basename='system-admin-modules'
+)
 urlpatterns = [
     # Authentication endpoints
     path('auth/register/', views.register_user, name='register'),

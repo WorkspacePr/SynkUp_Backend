@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: SyncUp API
+  title: SynkUp API
   version: 1.0.0
   description: Multi-tenant Attendance & Organization Management API.
 paths:
@@ -137,6 +137,35 @@ paths:
               schema:
                 $ref: '#/components/schemas/PasswordResetSimpleResponse'
           description: ''
+  /api/auth/profile/:
+    get:
+      operationId: auth_profile_retrieve
+      description: Gets or updates the authenticated user's profile.
+      tags:
+      - Authentication
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+          description: ''
+    patch:
+      operationId: auth_profile_partial_update
+      description: Gets or updates the authenticated user's profile.
+      tags:
+      - Authentication
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+          description: ''
   /api/auth/register/:
     post:
       operationId: auth_register_create
@@ -239,6 +268,423 @@ paths:
               schema:
                 $ref: '#/components/schemas/RememberMeTokenRefresh'
           description: ''
+  /api/system-admin/modules/:
+    get:
+      operationId: system_admin_modules_list
+      description: Returns all registered platform modules. Supports filtering by
+        status and searching by name.
+      summary: List all modules
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: Search by module name
+      - in: query
+        name: status
+        schema:
+          type: string
+        description: 'Filter by status: ''active'', ''inactive'', or ''all'' (default)'
+      tags:
+      - System Admin - Modules
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: List of modules
+    post:
+      operationId: system_admin_modules_create
+      description: Registers a new platform module.
+      summary: Create a module
+      tags:
+      - System Admin - Modules
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModuleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ModuleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ModuleRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          description: Module created
+        '400':
+          description: Validation error
+  /api/system-admin/modules/{module_id}/:
+    get:
+      operationId: system_admin_modules_retrieve
+      description: Returns full details for a single module.
+      summary: Retrieve a module
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        description: A unique value identifying this modules.
+        required: true
+      tags:
+      - System Admin - Modules
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Module details
+        '404':
+          description: Module not found
+    put:
+      operationId: system_admin_modules_update
+      description: Updates module name, description, or other metadata.
+      summary: Update a module
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        description: A unique value identifying this modules.
+        required: true
+      tags:
+      - System Admin - Modules
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModuleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ModuleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ModuleRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Module updated
+        '400':
+          description: Validation error
+        '404':
+          description: Module not found
+    patch:
+      operationId: system_admin_modules_partial_update
+      description: |-
+        System Admin Module Management
+
+        Responsibilities:
+        - List all registered modules
+        - Retrieve module details
+        - Create / update / delete modules
+        - Activate or deactivate modules
+        - Emergency suspend a module platform-wide
+        - Roll out a module to orgs by strategy
+        - Inspect module availability for a specific organization
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        description: A unique value identifying this modules.
+        required: true
+      tags:
+      - system-admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedModuleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedModuleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedModuleRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Module'
+          description: ''
+    delete:
+      operationId: system_admin_modules_destroy
+      description: Deletes a module from the registry. Only allowed if no organizations
+        have it enabled.
+      summary: Delete a module
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        description: A unique value identifying this modules.
+        required: true
+      tags:
+      - System Admin - Modules
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleMessage'
+          description: ''
+        '400':
+          description: Module still in use
+        '404':
+          description: Module not found
+  /api/system-admin/modules/{module_id}/activate/:
+    post:
+      operationId: system_admin_modules_activate_create
+      description: Sets the module to active. Does not automatically re-enable the
+        module for organizations — each org must opt back in individually.
+      summary: Activate a module
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        description: A unique value identifying this modules.
+        required: true
+      tags:
+      - System Admin - Modules
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModuleActionRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ModuleActionRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ModuleActionRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModuleStatusResponse'
+          description: ''
+        '400':
+          description: Module already active
+        '404':
+          description: Module not found
+  /api/system-admin/modules/{module_id}/deactivate/:
+    post:
+      operationId: system_admin_modules_deactivate_create
+      description: Sets the module to inactive and disables it for all organizations
+        that currently have it enabled.
+      summary: Deactivate a module
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        description: A unique value identifying this modules.
+        required: true
+      tags:
+      - System Admin - Modules
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModuleActionRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ModuleActionRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ModuleActionRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModuleStatusResponse'
+          description: ''
+        '400':
+          description: Module already inactive
+        '404':
+          description: Module not found
+  /api/system-admin/modules/{module_id}/emergency-suspend/:
+    post:
+      operationId: system_admin_modules_emergency_suspend_create
+      description: Immediately disables a module platform-wide. Use during incidents
+        or instability. Forces is_enabled=False on ALL organization records for this
+        module, even those that were already individually disabled.
+      summary: Emergency suspend a module
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        description: A unique value identifying this modules.
+        required: true
+      tags:
+      - System Admin - Modules
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModuleActionRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ModuleActionRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ModuleActionRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModuleStatusResponse'
+          description: ''
+        '404':
+          description: Module not found
+  /api/system-admin/modules/{module_id}/rollout/:
+    post:
+      operationId: system_admin_modules_rollout_create
+      description: |-
+        Enables a module for organizations based on a rollout strategy:
+
+        - **all_tenants**: Enable for every non-deleted organization
+        - **selected_tenants**: Enable for specific org IDs (`org_ids` required)
+        - **tier_based**: Enable for orgs on specific plans (`plan_names` required)
+
+        Module must be active before rollout.
+      summary: Roll out a module
+      parameters:
+      - in: path
+        name: module_id
+        schema:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        description: A unique value identifying this modules.
+        required: true
+      tags:
+      - System Admin - Modules
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModuleRolloutRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ModuleRolloutRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ModuleRolloutRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModuleRolloutResponse'
+          description: ''
+        '400':
+          description: Invalid strategy or module inactive
+        '404':
+          description: Module not found
+  /api/system-admin/modules/availability/:
+    get:
+      operationId: system_admin_modules_availability_list
+      description: |-
+        Returns availability status for every registered module for a given organization.
+
+        A module is **available** only when all three conditions are met:
+        1. Module is globally active
+        2. Module is included in the org's subscription plan
+        3. Module is explicitly enabled for the org
+      summary: Get module availability for an organization
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - in: query
+        name: organization_id
+        schema:
+          type: integer
+        description: ID of the organization to check
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - System Admin - Modules
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedModuleAvailabilityItemList'
+          description: ''
+        '400':
+          description: organization_id is required
+        '404':
+          description: Organization not found
   /api/system-admin/organizations/:
     get:
       operationId: system_admin_organizations_list
@@ -930,6 +1376,159 @@ components:
       required:
       - message
       - user_id
+    Module:
+      type: object
+      properties:
+        module_id:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        module_name:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - module_id
+      - module_name
+      - updated_at
+    ModuleActionRequestRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Mandatory reason for this action
+      required:
+      - reason
+    ModuleAvailabilityItem:
+      type: object
+      properties:
+        module_id:
+          type: integer
+        module_name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        globally_active:
+          type: boolean
+        in_plan:
+          type: boolean
+        org_enabled:
+          type: boolean
+        available:
+          type: boolean
+      required:
+      - available
+      - description
+      - globally_active
+      - in_plan
+      - module_id
+      - module_name
+      - org_enabled
+    ModuleRequest:
+      type: object
+      properties:
+        module_id:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        module_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+      required:
+      - module_id
+      - module_name
+    ModuleRolloutRequestRequest:
+      type: object
+      properties:
+        strategy:
+          allOf:
+          - $ref: '#/components/schemas/StrategyEnum'
+          description: |-
+            Rollout strategy
+
+            * `all_tenants` - all_tenants
+            * `selected_tenants` - selected_tenants
+            * `tier_based` - tier_based
+        org_ids:
+          type: array
+          items:
+            type: integer
+          description: Required when strategy is 'selected_tenants'
+        plan_names:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          description: Required when strategy is 'tier_based'
+        beta:
+          type: boolean
+          default: false
+          description: Tag this rollout as beta
+        reason:
+          type: string
+          minLength: 1
+          description: Reason for rollout
+      required:
+      - reason
+      - strategy
+    ModuleRolloutResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        module_id:
+          type: integer
+        strategy:
+          type: string
+        beta:
+          type: boolean
+        organizations_enabled:
+          type: integer
+        organizations_already_enabled:
+          type: integer
+      required:
+      - beta
+      - message
+      - module_id
+      - organizations_already_enabled
+      - organizations_enabled
+      - strategy
+    ModuleStatusResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        module_id:
+          type: integer
+        is_active:
+          type: boolean
+        organizations_affected:
+          type: integer
+      required:
+      - is_active
+      - message
+      - module_id
     Organization:
       type: object
       properties:
@@ -1214,6 +1813,29 @@ components:
       - enabled_modules
       - form_data
       - organizational_info
+    PaginatedModuleAvailabilityItemList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModuleAvailabilityItem'
     PaginatedOrganizationListResponse:
       type: object
       properties:
@@ -1319,6 +1941,22 @@ components:
           type: string
       required:
       - message
+    PatchedModuleRequest:
+      type: object
+      properties:
+        module_id:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        module_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
     PatchedPlanRequest:
       type: object
       description: Serializer for subscription plans
@@ -1483,6 +2121,13 @@ components:
       - amount_monthly
       - amount_yearly
       - plan
+    ProfileResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+      required:
+      - user
     RegisterRequestRequest:
       type: object
       properties:
@@ -1549,6 +2194,13 @@ components:
           type: string
           format: email
           minLength: 1
+    SimpleMessage:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+      - message
     SimpleMessageResponse:
       type: object
       properties:
@@ -1570,6 +2222,16 @@ components:
         * `suspended` - Suspended
         * `expired` - Expired
         * `deleted` - Deleted
+    StrategyEnum:
+      enum:
+      - all_tenants
+      - selected_tenants
+      - tier_based
+      type: string
+      description: |-
+        * `all_tenants` - all_tenants
+        * `selected_tenants` - selected_tenants
+        * `tier_based` - tier_based
     SystemAdminOrganizationUpsert:
       type: object
       properties:
@@ -1609,10 +2271,7 @@ components:
           format: email
       required:
       - city
-      - email
-      - first_name
       - industry_sector
-      - last_name
       - name
       - official_email
       - organization_type
@@ -1674,15 +2333,10 @@ components:
           minLength: 1
       required:
       - city
-      - email
-      - first_name
       - industry_sector
-      - last_name
       - name
       - official_email
       - organization_type
-      - password
-      - password_confirm
       - subdomain
     TokenPair:
       type: object
