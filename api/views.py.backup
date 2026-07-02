@@ -497,7 +497,7 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         OrganizationUsers.objects.create(
             organization=org,
             user=self.request.user,
-            role_in_org='admin'
+            membership_type='admin'
         )
 
         # Log activity
@@ -521,14 +521,14 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         """Add member to organization"""
         org = self.get_object()
         user_id = request.data.get('user_id')
-        role = request.data.get('role_in_org', 'member')
+        role = request.data.get('membership_type', 'member')
 
         try:
             user = Users.objects.get(user_id=user_id)
             org_user, created = OrganizationUsers.objects.get_or_create(
                 organization=org,
                 user=user,
-                defaults={'role_in_org': role}
+                defaults={'membership_type': role}
             )
 
             if created:
@@ -745,7 +745,7 @@ class InvitationViewSet(viewsets.ModelViewSet):
         OrganizationUsers.objects.create(
             organization=invitation.organization,
             user=request.user,
-            role_in_org='member'
+            membership_type='member'
         )
 
         invitation.status = 'accepted'

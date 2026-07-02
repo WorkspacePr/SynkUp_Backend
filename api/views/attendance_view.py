@@ -1,127 +1,79 @@
 from rest_framework import viewsets
 from rest_framework.decorators import action
-from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
-from ..models import (
-    AttendanceSession,
-    OrganizationUsers,
-    OrganizationModules,
+from ..models import AttendanceSession
+from ..serializers import AttendanceSessionSerializer
+from ..services.plan_enforcement_service import enforce_plan_limit_or_raise
+from ..services.tenant_context_service import (
+    get_request_membership,
+    require_tenant_context,
+    validate_audience_in_request,
 )
 
-from ..serializers import AttendanceSessionSerializer
-
-
-# ============================================================
-# ATTENDANCE SESSION VIEWSET
-# ============================================================
 
 class AttendanceSessionViewSet(viewsets.ModelViewSet):
-    """
-    Manages attendance sessions.
-
-    Responsibilities:
-    - List sessions for user's organization
-    - Create new sessions (with validation)
-    - Activate session
-    - Close session
-    """
-
     serializer_class = AttendanceSessionSerializer
     permission_classes = [IsAuthenticated]
 
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        require_tenant_context(request)
 
-    # --------------------------------------------------------
-    # QUERYSET FILTERING
-    # --------------------------------------------------------
     def get_queryset(self):
-        """
-        Restrict sessions to organizations
-        where the current user is a member.
-        """
+        organization = getattr(self.request, "organization", None)
+        if organization is None:
+            return AttendanceSession.objects.none()
+        return AttendanceSession.objects.filter(organization=organization).distinct()
 
-        return AttendanceSession.objects.filter(
-            organization__organizationusers__user=self.request.user
-        ).distinct()
-
-
-    # --------------------------------------------------------
-    # CREATE SESSION
-    # --------------------------------------------------------
     def perform_create(self, serializer):
-        """
-        Creates a new attendance session.
+        membership = get_request_membership(self.request)
+        if not membership:
+            raise PermissionDenied("Active organization membership is required.")
 
-        Critical validations:
-        - User must belong to an organization
-        - Audience must belong to user's organization
-        - Audience must belong to user's unit
-        """
-
-        # Get active organization membership
-        org_user = OrganizationUsers.objects.filter(
+        enforce_plan_limit_or_raise(
+            membership.organization,
+            "create_attendance_session",
             user=self.request.user,
-            is_active=True
-        ).first()
-
-        if not org_user:
-            raise PermissionError("User not in organization")
-
-        audience = serializer.validated_data['audience']
-
-        # 🔴 CRITICAL VALIDATION 1:
-        # Ensure audience belongs to user's organization
-        if audience.organization != org_user.organization:
-            raise PermissionError("Audience not in your organization")
-
-        # 🔴 CRITICAL VALIDATION 2:
-        # Ensure audience belongs to user's unit
-        if audience.unit != org_user.unit:
-            raise PermissionError("Audience not in your unit")
-
-        # Save session with enforced organization & unit
-        serializer.save(
-            organization=org_user.organization,
-            unit=audience.unit,
-            created_by=self.request.user
+            request=self.request,
         )
 
+        audience = validate_audience_in_request(self.request) or serializer.validated_data["audience"]
 
-    # --------------------------------------------------------
-    # ACTIVATE SESSION
-    # --------------------------------------------------------
-    @action(detail=True, methods=['post'])
+        if audience.organization_id != membership.organization_id:
+            raise PermissionDenied("Audience does not belong to the resolved organization.")
+
+        if membership.unit_id and audience.unit_id != membership.unit_id:
+            raise PermissionDenied("Audience does not belong to the member unit scope.")
+
+        serializer.save(
+            organization=membership.organization,
+            unit=audience.unit,
+            created_by=self.request.user,
+        )
+
+    @action(detail=True, methods=["post"])
     def activate(self, request, pk=None):
-        """
-        Transitions session from 'draft' → 'active'.
-        """
-
         session = self.get_object()
+        if session.organization_id != request.organization.organization_id:
+            raise PermissionDenied("Session does not belong to the resolved organization.")
+        if session.status != "draft":
+            return Response({"error": "Invalid state"}, status=400)
 
-        if session.status != 'draft':
-            return Response({'error': 'Invalid state'}, status=400)
-
-        session.status = 'active'
+        session.status = "active"
         session.save()
+        return Response({"message": "Session activated"})
 
-        return Response({'message': 'Session activated'})
-
-
-    # --------------------------------------------------------
-    # CLOSE SESSION
-    # --------------------------------------------------------
-    @action(detail=True, methods=['post'])
+    @action(detail=True, methods=["post"])
     def close(self, request, pk=None):
-        """
-        Transitions session from 'active' → 'closed'.
-        """
-
         session = self.get_object()
+        if session.organization_id != request.organization.organization_id:
+            raise PermissionDenied("Session does not belong to the resolved organization.")
+        if session.status != "active":
+            return Response({"error": "Session not active"}, status=400)
 
-        if session.status != 'active':
-            return Response({'error': 'Session not active'}, status=400)
-
-        session.status = 'closed'
+        session.status = "closed"
         session.save()
-
-        return Response({'message': 'Session closed'})
+        return Response({"message": "Session closed"})

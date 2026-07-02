@@ -11,9 +11,10 @@ Handles:
 """
 
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
@@ -30,17 +31,31 @@ from api.docs.auth_docs import (
     logout_docs,
     request_reset_docs,
     reset_docs,
-    profile_docs
+    profile_docs,
+    profile_patch_docs,
+    tenant_login_docs,
+    tenant_password_reset_confirm_docs,
+    tenant_password_reset_request_docs,
+    tenant_password_reset_resend_docs,
+    tenant_verify_otp_docs,
+    tenant_resend_otp_docs,
 )
 
 from api.services.auth_service import (
+    TENANT_CLAIM_KEYS,
     get_remember_me_refresh_lifetime,
     send_login_otp,
     verify_otp_and_login,
     resend_login_otp as resend_login_otp_service,
     logout_user_session,
     request_password_reset as request_password_reset_service,
-    reset_password as reset_password_service
+    request_tenant_password_reset,
+    resend_tenant_password_reset,
+    reset_password as reset_password_service,
+    reset_tenant_password,
+    resend_tenant_login_otp,
+    start_tenant_login,
+    verify_tenant_login_otp,
 )
 
 import logging
@@ -92,12 +107,16 @@ class RememberMeTokenRefreshSerializer(TokenRefreshSerializer):
 
         data = super().validate(attrs)
 
-        if remember and "refresh" in data:
+        if "refresh" in data:
             rotated_refresh = RefreshToken(data["refresh"])
-            rotated_refresh["remember"] = True
-            rotated_refresh.set_exp(
-                lifetime=get_remember_me_refresh_lifetime()
-            )
+            if remember:
+                rotated_refresh["remember"] = True
+                rotated_refresh.set_exp(
+                    lifetime=get_remember_me_refresh_lifetime()
+                )
+            for claim_key in TENANT_CLAIM_KEYS:
+                if claim_key in incoming_refresh:
+                    rotated_refresh[claim_key] = incoming_refresh[claim_key]
             data["refresh"] = str(rotated_refresh)
 
         return data
@@ -137,6 +156,7 @@ def register_user(request):
 @login_docs
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
 def login_user(request):
     """
     Authenticates credentials and sends OTP.
@@ -157,6 +177,9 @@ def login_user(request):
     })
 
 
+login_user.throttle_scope = "auth_login"
+
+
 # ============================================================
 # VERIFY LOGIN OTP (STEP 2)
 # ============================================================
@@ -164,6 +187,7 @@ def login_user(request):
 @verify_otp_docs
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
 def verify_login_otp(request):
     """
     Verifies OTP and returns JWT tokens if valid.
@@ -190,6 +214,9 @@ def verify_login_otp(request):
     })
 
 
+verify_login_otp.throttle_scope = "auth_verify_otp"
+
+
 # ============================================================
 # RESEND LOGIN OTP
 # ============================================================
@@ -197,6 +224,7 @@ def verify_login_otp(request):
 @resend_otp_docs
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
 def resend_login_otp(request):
     """
     Resends login OTP.
@@ -207,6 +235,9 @@ def resend_login_otp(request):
     result, status_code = resend_login_otp_service(email, request)
 
     return Response(result, status=status_code)
+
+
+resend_login_otp.throttle_scope = "resend_otp"
 
 
 # ============================================================
@@ -233,6 +264,7 @@ def logout_user(request):
 @request_reset_docs
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
 def request_password_reset(request):
     """
     Sends password reset link to user's email.
@@ -245,6 +277,9 @@ def request_password_reset(request):
     return Response(result)
 
 
+request_password_reset.throttle_scope = "password_reset_request"
+
+
 # ============================================================
 # PASSWORD RESET CONFIRM
 # ============================================================
@@ -252,6 +287,7 @@ def request_password_reset(request):
 @reset_docs
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
 def reset_password(request):
     """
     Validates reset token and updates password.
@@ -271,10 +307,132 @@ def reset_password(request):
     return Response(result, status=status_code)
 
 
+reset_password.throttle_scope = "password_reset_confirm"
+
+
+@tenant_login_docs
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+def tenant_login_user(request):
+    serializer = TenantLoginSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    organization_hint = serializer.validated_data.get("organization_hint") or {}
+    result, status_code = start_tenant_login(
+        serializer.validated_data["email"],
+        serializer.validated_data["password"],
+        request,
+        subdomain=organization_hint.get("subdomain"),
+        remember=bool(serializer.validated_data.get("remember", False)),
+    )
+    return Response(result, status=status_code)
+
+
+tenant_login_user.throttle_scope = "tenant_login"
+
+
+@tenant_verify_otp_docs
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+def verify_tenant_login_user_otp(request):
+    serializer = TenantLoginVerifySerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    result, status_code = verify_tenant_login_otp(
+        serializer.validated_data["challenge_id"],
+        serializer.validated_data["code"],
+        request,
+    )
+    return Response(result, status=status_code)
+
+
+verify_tenant_login_user_otp.throttle_scope = "tenant_login_otp"
+
+
+@tenant_resend_otp_docs
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+def resend_tenant_login_user_otp(request):
+    serializer = TenantLoginResendSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    result, status_code = resend_tenant_login_otp(
+        serializer.validated_data["challenge_id"],
+        request,
+    )
+    return Response(result, status=status_code)
+
+
+resend_tenant_login_user_otp.throttle_scope = "tenant_login_resend"
+
+
+@tenant_password_reset_request_docs
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+def request_tenant_password_reset_view(request):
+    serializer = TenantPasswordResetRequestSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    result = request_tenant_password_reset(
+        serializer.validated_data["email"],
+        serializer.validated_data["organization_hint"]["subdomain"],
+        request,
+    )
+    return Response(result)
+
+
+request_tenant_password_reset_view.throttle_scope = "tenant_password_reset_request"
+
+
+@tenant_password_reset_resend_docs
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+def resend_tenant_password_reset_view(request):
+    serializer = TenantPasswordResetRequestSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    result = resend_tenant_password_reset(
+        serializer.validated_data["email"],
+        serializer.validated_data["organization_hint"]["subdomain"],
+        request,
+    )
+    return Response(result)
+
+
+resend_tenant_password_reset_view.throttle_scope = "tenant_password_reset_resend"
+
+
+@tenant_password_reset_confirm_docs
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+def reset_tenant_password_view(request):
+    serializer = TenantPasswordResetConfirmSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    result, status_code = reset_tenant_password(
+        serializer.validated_data["uid"],
+        serializer.validated_data["token"],
+        serializer.validated_data["new_password"],
+        serializer.validated_data["organization_hint"]["subdomain"],
+        request,
+    )
+    return Response(result, status=status_code)
+
+
+reset_tenant_password_view.throttle_scope = "tenant_password_reset_confirm"
+
+
 # ============================================================
 # AUTHENTICATED USER PROFILE
 # ============================================================
 
+@profile_patch_docs
 @profile_docs
 @api_view(['GET', 'PATCH'])
 @permission_classes([IsAuthenticated])

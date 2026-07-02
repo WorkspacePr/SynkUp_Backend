@@ -3,6 +3,7 @@ Security Models
 Authentication and security-related models
 """
 from django.db import models
+from django.utils import timezone
 
 
 class LoginSessions(models.Model):
@@ -78,3 +79,42 @@ class PasswordResetRequests(models.Model):
 
     class Meta:
         db_table = 'password_reset_requests'
+
+
+class OrganizationRegistrationVerification(models.Model):
+    """Verification state for organization registration email confirmation."""
+
+    verification_id = models.BigAutoField(primary_key=True)
+    email = models.EmailField(max_length=255)
+    organization_name = models.CharField(max_length=255)
+    subdomain = models.CharField(max_length=255)
+    code_hash = models.CharField(max_length=128)
+    code_expires_at = models.DateTimeField()
+    code_used = models.BooleanField(default=False)
+    code_verified_at = models.DateTimeField(null=True, blank=True)
+    verification_token_hash = models.CharField(max_length=128, blank=True, null=True)
+    verification_token_expires_at = models.DateTimeField(null=True, blank=True)
+    token_used = models.BooleanField(default=False)
+    token_used_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    max_attempts = models.PositiveSmallIntegerField(default=5)
+    last_sent_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "organization_registration_verifications"
+        indexes = [
+            models.Index(fields=["email", "created_at"]),
+            models.Index(fields=["subdomain", "created_at"]),
+        ]
+
+    @property
+    def is_code_expired(self):
+        return timezone.now() >= self.code_expires_at
+
+    @property
+    def is_token_expired(self):
+        if self.verification_token_expires_at is None:
+            return True
+        return timezone.now() >= self.verification_token_expires_at
