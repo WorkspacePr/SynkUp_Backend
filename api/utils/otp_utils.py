@@ -1,10 +1,11 @@
-import random
 import logging
+import secrets
 from datetime import timedelta
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.contrib.auth.hashers import make_password, check_password
 from ..models import EmailOTPCodes
+from .email_branding import build_email_brand_context
 from .emailing import send_html_email
 
 log = logging.getLogger(__name__)
@@ -15,21 +16,28 @@ OTP_LENGTH = 6
 
 def generate_otp():
     """Generate a 6-digit OTP code"""
-    return f"{random.randint(0, 10**OTP_LENGTH - 1):0{OTP_LENGTH}d}"
+    return f"{secrets.randbelow(10**OTP_LENGTH):0{OTP_LENGTH}d}"
 
 
-def send_otp_email(email, code, purpose):
+def send_otp_email(email, code, purpose, expires_at, expires_minutes=None):
     """Send OTP email to user"""
     subject = "Your Verification Code"
+    localized_expires_at = timezone.localtime(expires_at)
+    expires_minutes = expires_minutes or OTP_TTL_MINUTES
     context = {
         "otp_code_spaced": f"{code[:3]} {code[3:]}",
-        "expires_minutes": OTP_TTL_MINUTES,
-        "expires_timer": f"{OTP_TTL_MINUTES:02d}:00",
+        "expires_minutes": expires_minutes,
+        "expires_at_label": localized_expires_at.strftime("%I:%M %p").lstrip("0"),
+        "expires_timezone": localized_expires_at.tzname() or "UTC",
         "support_email": "support@synkup.app",
         "year": timezone.now().year,
     }
+    context.update(build_email_brand_context())
     html_body = render_to_string("emails/otp_verification.html", context)
-    text_body = f"Your {purpose} verification code is {code} (expires in {OTP_TTL_MINUTES} minutes)."
+    text_body = (
+        f"Your {purpose} verification code is {code}. "
+        f"It expires at {context['expires_at_label']} {context['expires_timezone']}."
+    )
     
     ok = send_html_email(subject, email, html_body, text_body)
     if not ok:
@@ -85,7 +93,7 @@ def create_email_otp(user, purpose):
     )
 
     # Send email
-    return send_otp_email(user.email, code, purpose)
+    return send_otp_email(user.email, code, purpose, expires_at)
 
 
 def verify_email_otp(user, code: str, purpose: str) -> bool:

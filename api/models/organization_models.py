@@ -4,7 +4,18 @@ Models related to organizations, units, audiences, roles,
 subscriptions, modules, configurations, and reports.
 """
 
+import os
+import uuid
+
 from django.db import models
+from django.db.models import Q
+from django.core.exceptions import ValidationError
+
+
+def organization_logo_upload_to(instance, filename):
+    _, extension = os.path.splitext(filename or "")
+    normalized_extension = extension.lower() or ".bin"
+    return f"organization_logos/{uuid.uuid4().hex}{normalized_extension}"
 
 
 # ============================================================
@@ -38,6 +49,14 @@ class Organizations(models.Model):
     industry_sector = models.CharField(max_length=100, blank=True, null=True)
     country = models.CharField(max_length=100, blank=True, null=True)
     city = models.CharField(max_length=100, blank=True, null=True)
+    logo = models.FileField(
+        upload_to=organization_logo_upload_to,
+        blank=True,
+        null=True
+    )
+    timezone = models.CharField(max_length=100, blank=True, null=True)
+    phone = models.CharField(max_length=50, blank=True, null=True)
+    address = models.TextField(blank=True, null=True)
 
     # Current subscription / operational status
     status = models.CharField(
@@ -45,11 +64,6 @@ class Organizations(models.Model):
         choices=STATUS_CHOICES,
         default='trial'
     )
-
-    # Optional contact information (commented out for future use)
-    # email = models.CharField(max_length=255, blank=True, null=True)
-    # phone = models.CharField(max_length=255, blank=True, null=True)
-    # address = models.CharField(max_length=255, blank=True, null=True)
 
     # Audit timestamps
     created_at = models.DateTimeField(auto_now_add=True)
@@ -84,6 +98,28 @@ class Unit(models.Model):
     )
 
     name = models.CharField(max_length=255)
+    type = models.CharField(max_length=100, blank=True, null=True)
+    description = models.TextField(blank=True, null=True)
+    location = models.TextField(blank=True, null=True)
+    city = models.CharField(max_length=100, blank=True, null=True)
+    state_region = models.CharField(max_length=100, blank=True, null=True)
+    country = models.CharField(max_length=100, blank=True, null=True)
+    is_active = models.BooleanField(default=True)
+    is_archived = models.BooleanField(default=False)
+    created_by = models.ForeignKey(
+        'Users',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_units'
+    )
+    updated_by = models.ForeignKey(
+        'Users',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='updated_units'
+    )
 
     status = models.CharField(
         max_length=20,
@@ -99,6 +135,32 @@ class Unit(models.Model):
         db_table = 'organization_units'
         unique_together = ('organization', 'name')
 
+    def clean(self):
+        super().clean()
+
+        normalized_name = (self.name or '').strip()
+        if not normalized_name:
+            raise ValidationError({'name': 'Unit name is required.'})
+        self.name = normalized_name
+
+        if self.is_archived or self.status == 'archived':
+            self.status = 'archived'
+            self.is_archived = True
+            self.is_active = False
+        else:
+            self.status = 'active'
+            self.is_archived = False
+            self.is_active = True
+
+        if self.created_by and not self.organization_id:
+            raise ValidationError({
+                'organization': 'Organization is required when assigning unit creators.'
+            })
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
 
 # ============================================================
 # ORGANIZATION USERS (Membership)
@@ -110,14 +172,29 @@ class OrganizationUsers(models.Model):
     Optionally assigns them to a specific unit.
     """
 
+    MEMBERSHIP_STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('active', 'Active'),
+        ('suspended', 'Suspended'),
+        ('removed', 'Removed'),
+    ]
+
+    MEMBERSHIP_TYPE_CHOICES = [
+        ('owner', 'Owner'),
+        ('admin', 'Admin'),
+        ('member', 'Member'),
+    ]
+
     organization = models.ForeignKey(
         Organizations,
-        on_delete=models.CASCADE
+        on_delete=models.CASCADE,
+        related_name='memberships'
     )
 
     user = models.ForeignKey(
         'Users',
-        on_delete=models.CASCADE
+        on_delete=models.CASCADE,
+        related_name='organization_memberships'
     )
 
     # Optional unit assignment
@@ -129,10 +206,90 @@ class OrganizationUsers(models.Model):
     )
 
     is_active = models.BooleanField(default=True)
+    membership_status = models.CharField(
+        max_length=20,
+        choices=MEMBERSHIP_STATUS_CHOICES,
+        default='active'
+    )
+    membership_type = models.CharField(
+        max_length=20,
+        choices=MEMBERSHIP_TYPE_CHOICES,
+        default='member'
+    )
+    is_primary_admin = models.BooleanField(default=False)
+    joined_at = models.DateTimeField(null=True, blank=True)
+    invited_at = models.DateTimeField(null=True, blank=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    invited_by = models.ForeignKey(
+        'Users',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='organization_memberships_invited'
+    )
+    removed_by = models.ForeignKey(
+        'Users',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='organization_memberships_removed'
+    )
+    removed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = 'organization_users'
         unique_together = ('organization', 'user')
+
+    def clean(self):
+        super().clean()
+
+        if self.unit and self.unit.organization_id != self.organization_id:
+            raise ValidationError({
+                'unit': 'Selected unit must belong to the same organization.'
+            })
+
+        active_status = self.membership_status == 'active'
+        if self.is_active != active_status:
+            self.is_active = active_status
+
+        if self.is_primary_admin and self.membership_status != 'active':
+            raise ValidationError({
+                'membership_status': 'Primary admin must be an active membership.'
+            })
+
+        if self.is_primary_admin and self.membership_type not in ('owner', 'admin'):
+            raise ValidationError({
+                'membership_type': 'Primary admin must be owner or admin.'
+            })
+
+        if (
+            self.organization_id
+            and self.pk
+            and self._would_leave_org_without_primary_admin()
+        ):
+            raise ValidationError(
+                'Every organization must keep at least one active primary admin.'
+            )
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def _would_leave_org_without_primary_admin(self):
+        current = type(self).objects.filter(
+            organization_id=self.organization_id,
+            is_primary_admin=True,
+            membership_status='active'
+        )
+
+        if self.pk:
+            current = current.exclude(pk=self.pk)
+
+        losing_primary = (
+            self.is_primary_admin is False or
+            self.membership_status != 'active'
+        )
+        return losing_primary and not current.exists()
 
 
 # ============================================================
@@ -168,8 +325,12 @@ class OrganizationAudience(models.Model):
 
     name = models.CharField(max_length=255)
     audience_type = models.CharField(max_length=50, choices=AUDIENCE_TYPES)
+    description = models.TextField(blank=True, null=True)
+    expected_member_count = models.PositiveIntegerField(blank=True, null=True)
+    metadata = models.JSONField(default=dict, blank=True)
 
     is_active = models.BooleanField(default=True)
+    is_archived = models.BooleanField(default=False)
 
     # Audit timestamps
     created_at = models.DateTimeField(auto_now_add=True)
@@ -178,6 +339,28 @@ class OrganizationAudience(models.Model):
     class Meta:
         db_table = 'organization_audiences'
         unique_together = ('unit', 'name')
+
+    def clean(self):
+        super().clean()
+
+        if self.unit and self.unit.organization_id != self.organization_id:
+            raise ValidationError({
+                'unit': 'Unit must belong to the same organization.'
+            })
+
+        normalized_name = (self.name or '').strip()
+        if not normalized_name:
+            raise ValidationError({
+                'name': 'Audience name is required.'
+            })
+        self.name = normalized_name
+
+        if self.is_archived:
+            self.is_active = False
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
 
 # ============================================================
@@ -208,6 +391,78 @@ class AudienceMember(models.Model):
         unique_together = ('audience', 'user')
 
 
+class OrganizationUserIdentifier(models.Model):
+    """
+    Organization-scoped user identifiers.
+    Supports multiple identifiers per user while preserving a single primary.
+    """
+
+    organization = models.ForeignKey(
+        Organizations,
+        on_delete=models.CASCADE,
+        related_name='user_identifiers'
+    )
+
+    user = models.ForeignKey(
+        'Users',
+        on_delete=models.CASCADE,
+        related_name='organization_identifiers'
+    )
+
+    identifier_type = models.CharField(max_length=100)
+    identifier_value = models.CharField(max_length=255)
+    is_primary = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'organization_user_identifiers'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['organization', 'identifier_value'],
+                condition=Q(is_active=True),
+                name='uniq_active_org_identifier_value'
+            ),
+            models.UniqueConstraint(
+                fields=['organization', 'user'],
+                condition=Q(is_primary=True, is_active=True),
+                name='uniq_active_primary_identifier_per_user'
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+
+        if self.user_id and self.organization_id:
+            membership_exists = OrganizationUsers.objects.filter(
+                organization_id=self.organization_id,
+                user_id=self.user_id,
+            ).exists()
+            if not membership_exists:
+                raise ValidationError({
+                    'user': 'User must belong to the same organization before assigning an identifier.'
+                })
+
+        normalized_type = (self.identifier_type or '').strip()
+        if not normalized_type:
+            raise ValidationError({'identifier_type': 'Identifier type is required.'})
+        self.identifier_type = normalized_type
+
+        normalized_value = (self.identifier_value or '').strip()
+        if not normalized_value:
+            raise ValidationError({'identifier_value': 'Identifier value is required.'})
+        self.identifier_value = normalized_value
+
+        if self.is_primary and not self.is_active:
+            raise ValidationError({'is_active': 'Primary identifiers must be active.'})
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+
 # ============================================================
 # ORGANIZATION ROLES
 # ============================================================
@@ -220,7 +475,8 @@ class OrganizationRole(models.Model):
 
     organization = models.ForeignKey(
         Organizations,
-        on_delete=models.CASCADE
+        on_delete=models.CASCADE,
+        related_name='roles'
     )
 
     name = models.CharField(max_length=100)
@@ -231,10 +487,11 @@ class OrganizationRole(models.Model):
     #   "create_unit": true,
     #   "manage_users": true
     # }
-    permissions = models.JSONField()
+    permissions = models.JSONField(blank=True, null=True)
 
     class Meta:
         db_table = 'organization_roles'
+        unique_together = ('organization', 'name')
 
 
 # ============================================================
@@ -249,28 +506,67 @@ class OrganizationUserRole(models.Model):
 
     organization = models.ForeignKey(
         Organizations,
-        on_delete=models.CASCADE
+        on_delete=models.CASCADE,
+        related_name='user_roles'
     )
 
     user = models.ForeignKey(
         'Users',
-        on_delete=models.CASCADE
+        on_delete=models.CASCADE,
+        related_name='organization_role_assignments'
     )
 
     role = models.ForeignKey(
         OrganizationRole,
-        on_delete=models.CASCADE
+        on_delete=models.CASCADE,
+        related_name='user_assignments'
     )
 
     unit = models.ForeignKey(
         Unit,
         null=True,
         blank=True,
-        on_delete=models.CASCADE
+        on_delete=models.CASCADE,
+        related_name='role_assignments'
+    )
+
+    audience = models.ForeignKey(
+        'OrganizationAudience',
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name='role_assignments'
     )
 
     class Meta:
         db_table = 'organization_user_roles'
+
+    def clean(self):
+        super().clean()
+
+        if self.role and self.role.organization_id != self.organization_id:
+            raise ValidationError({
+                'role': 'Role must belong to the same organization.'
+            })
+
+        if self.unit and self.unit.organization_id != self.organization_id:
+            raise ValidationError({
+                'unit': 'Unit must belong to the same organization.'
+            })
+
+        if self.audience and self.audience.organization_id != self.organization_id:
+            raise ValidationError({
+                'audience': 'Audience must belong to the same organization.'
+            })
+
+        if self.audience and self.unit and self.audience.unit_id != self.unit_id:
+            raise ValidationError({
+                'audience': 'Audience must belong to the selected unit.'
+            })
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
 
 # ============================================================
@@ -387,3 +683,22 @@ class OrganizationReports(models.Model):
     class Meta:
         db_table = 'organization_reports'
         unique_together = ('organization', 'report')
+
+
+class OrganizationRolePermission(models.Model):
+    """Relational tenant permission grants for organization roles."""
+
+    role = models.ForeignKey(
+        'OrganizationRole',
+        on_delete=models.CASCADE,
+        related_name='role_permissions'
+    )
+    permission = models.ForeignKey(
+        'OrganizationPermission',
+        on_delete=models.CASCADE,
+        related_name='permission_roles'
+    )
+
+    class Meta:
+        db_table = 'organization_role_permissions'
+        unique_together = ('role', 'permission')

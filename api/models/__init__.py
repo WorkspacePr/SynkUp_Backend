@@ -18,7 +18,12 @@ from .user_models import (
 from .permission_models import (
     Roles,
     Permissions,
-    RolePermissions
+    RolePermissions,
+    PlatformRole,
+    PlatformPermission,
+    PlatformRolePermission,
+    PlatformUserRole,
+    OrganizationPermission,
 )
 
 # 3. Module models (standalone)
@@ -29,9 +34,11 @@ from .organization_models import (
     Organizations,
     Unit,
     OrganizationUsers,
+    OrganizationUserIdentifier,
     OrganizationAudience,
     AudienceMember,
     OrganizationRole,
+    OrganizationRolePermission,
     OrganizationUserRole,
     OrganizationSubscription,
     OrganizationModules,
@@ -45,13 +52,20 @@ from .security_models import (
     TwoFactorAuth,
     EmailOTPCodes,
     RememberTokens,
-    PasswordResetRequests
+    PasswordResetRequests,
+    OrganizationRegistrationVerification,
 )
 
 # 6. System models (standalone)
 from .system_models import (
     SystemHealth,
     SystemConfigurations
+)
+
+# 6b. Reference data models (platform-owned)
+from .reference_models import (
+    ReferenceCategory,
+    ReferenceItem,
 )
 
 # 7. Billing models (reference Organizations) - UPDATED
@@ -67,8 +81,19 @@ from .notification_models import Notifications
 # 9. Activity models (reference Users)
 from .activity_models import ActivityLogs
 
+# 9b. Audit models
+from .audit_models import TenantAuditLog, PlatformAuditLog
+
 # 10. Invitation models (reference Organizations and Users)
 from .invitation_models import Invitations
+
+# 10b. Onboarding models
+from .onboarding_models import (
+    OrganizationOnboarding,
+    OrganizationOnboardingStep,
+    ONBOARDING_STEP_DEFINITIONS,
+    ONBOARDING_STEP_KEYS,
+)
 
 # 11. Report models (reference Users)
 from .report_models import Reports
@@ -97,6 +122,11 @@ __all__ = [
     'Roles',
     'Permissions',
     'RolePermissions',
+    'PlatformRole',
+    'PlatformPermission',
+    'PlatformRolePermission',
+    'PlatformUserRole',
+    'OrganizationPermission',
 
     # Module models
     'Modules',
@@ -105,9 +135,11 @@ __all__ = [
     'Organizations',
     'Unit',
     'OrganizationUsers',
+    'OrganizationUserIdentifier',
     'OrganizationAudience',
     'AudienceMember',
     'OrganizationRole',
+    'OrganizationRolePermission',
     'OrganizationUserRole',
     'OrganizationSubscription',
     'OrganizationModules',
@@ -124,10 +156,13 @@ __all__ = [
     'EmailOTPCodes',
     'RememberTokens',
     'PasswordResetRequests',
+    'OrganizationRegistrationVerification',
 
     # System models
     'SystemHealth',
     'SystemConfigurations',
+    'ReferenceCategory',
+    'ReferenceItem',
 
     # Billing models - UPDATED
     'Billing',
@@ -139,9 +174,17 @@ __all__ = [
 
     # Activity models
     'ActivityLogs',
+    'TenantAuditLog',
+    'PlatformAuditLog',
 
     # Invitation models
     'Invitations',
+
+    # Onboarding models
+    'OrganizationOnboarding',
+    'OrganizationOnboardingStep',
+    'ONBOARDING_STEP_DEFINITIONS',
+    'ONBOARDING_STEP_KEYS',
 
     # Report models
     'Reports',

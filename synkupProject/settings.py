@@ -2,6 +2,7 @@
 Django settings for your project.
 """
 import os
+import sys
 from pathlib import Path
 from datetime import timedelta
 from importlib.util import find_spec
@@ -18,6 +19,8 @@ SECRET_KEY = config('SECRET_KEY')
 DEBUG = config('DEBUG', cast=bool)
 
 ALLOWED_HOSTS = config('ALLOWED_HOSTS').split(',')
+if 'test' in sys.argv:
+    ALLOWED_HOSTS = list({*ALLOWED_HOSTS, 'testserver', 'localhost', '127.0.0.1', '.localhost'})
 
 CSRF_TRUSTED_ORIGINS = os.getenv(
     "CSRF_TRUSTED_ORIGINS",
@@ -53,6 +56,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'api.middleware.tenant_middleware.TenantContextMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -84,10 +88,23 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'synkupProject.wsgi.application'
 
-# Database - Configure for MySQL in Laragon
-DATABASES = {
-    'default': dj_database_url.config(default=config('DATABASE_URL'))
-}
+# Database - use a local sqlite database for test runs to avoid flaky remote DB
+# connections during the backend suite, and the configured primary database
+# elsewhere.
+if 'test' in sys.argv:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'test_db.sqlite3',
+        }
+    }
+else:
+    DATABASES = {
+        'default': dj_database_url.config(
+            default=config('DATABASE_URL'),
+            conn_max_age=60,
+        )
+    }
 
 # DATABASES = {
 #     'default': {
@@ -136,7 +153,7 @@ USE_TZ = True
 STATIC_URL = 'static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 
-MEDIA_URL = 'media/'
+MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
 # Default primary key field type
@@ -158,10 +175,11 @@ REST_FRAMEWORK = {
         'rest_framework.filters.SearchFilter',
         'rest_framework.filters.OrderingFilter',
     ],
-    'DEFAULT_RENDERER_CLASSES': [
-        'rest_framework.renderers.JSONRenderer',
-        'rest_framework.renderers.BrowsableAPIRenderer',
-    ],
+    'DEFAULT_RENDERER_CLASSES': (
+        ['rest_framework.renderers.JSONRenderer', 'rest_framework.renderers.BrowsableAPIRenderer']
+        if DEBUG else
+        ['rest_framework.renderers.JSONRenderer']
+    ),
     'EXCEPTION_HANDLER': 'rest_framework.views.exception_handler',
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.ScopedRateThrottle",
@@ -170,6 +188,19 @@ REST_FRAMEWORK = {
         "auth_login": "5/minute",
         "auth_verify_otp": "10/minute",
         "resend_otp": "3/minute",
+        "password_reset_request": "5/hour",
+        "password_reset_confirm": "10/hour",
+        "tenant_discovery": "20/minute",
+        "tenant_login": "5/minute",
+        "tenant_login_otp": "10/minute",
+        "tenant_login_resend": "3/minute",
+        "tenant_password_reset_request": "5/hour",
+        "tenant_password_reset_resend": "5/hour",
+        "tenant_password_reset_confirm": "10/hour",
+        "registration_verification_send": "5/hour",
+        "registration_verification_resend": "5/hour",
+        "registration_verification_verify": "10/hour",
+        "registration_create_organization": "10/hour",
     },
 }
 
@@ -319,4 +350,25 @@ SPECTACULAR_SETTINGS = {
     },
 }
 
-FRONTEND_URL = os.getenv("FRONTEND_URL", "http://127.0.0.1:3001")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+FRONTEND_RESET_PASSWORD_PATH = os.getenv(
+    "FRONTEND_RESET_PASSWORD_PATH",
+    "/reset-password",
+)
+BACKEND_PUBLIC_BASE_URL = os.getenv(
+    "BACKEND_PUBLIC_BASE_URL",
+    "https://synkup-backend.onrender.com",
+)
+
+REGISTRATION_VERIFICATION_CODE_TTL_MINUTES = int(
+    os.getenv("REGISTRATION_VERIFICATION_CODE_TTL_MINUTES", 10)
+)
+REGISTRATION_VERIFICATION_TOKEN_TTL_MINUTES = int(
+    os.getenv("REGISTRATION_VERIFICATION_TOKEN_TTL_MINUTES", 15)
+)
+REGISTRATION_VERIFICATION_RESEND_SECONDS = int(
+    os.getenv("REGISTRATION_VERIFICATION_RESEND_SECONDS", 60)
+)
+ALLOW_UNVERIFIED_ORGANIZATION_REGISTRATION = (
+    os.getenv("ALLOW_UNVERIFIED_ORGANIZATION_REGISTRATION", "False") == "True"
+)

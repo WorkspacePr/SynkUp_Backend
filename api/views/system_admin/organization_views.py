@@ -17,6 +17,8 @@ from ...services.organization_service import (
     delete_organization,
     get_filtered_organizations,
 )
+from ...services.onboarding_service import get_onboarding_status
+from ...services.platform_audit_service import log_platform_action
 
 from api.pagination import StandardResultsSetPagination
 
@@ -114,10 +116,39 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         )
         serializer.is_valid(raise_exception=True)
 
-        create_organization(serializer, request.user)
+        organization = create_organization(serializer, request.user)
+        onboarding = get_onboarding_status(organization)
+
+        log_platform_action(
+            actor_user=request.user,
+            action="Created organization from system admin",
+            action_category="organization",
+            target_entity_type="organization",
+            target_entity_id=organization.organization_id,
+            target_display=organization.name,
+            organization=organization,
+            result="success",
+            request=request,
+            after_data={
+                "status": organization.status,
+                "subdomain": organization.subdomain,
+            },
+        )
 
         return Response(
-            {"message": "Organization created successfully"},
+            {
+                "message": "Organization created successfully",
+                "organization": {
+                    "organization_id": organization.organization_id,
+                    "name": organization.name,
+                    "subdomain": organization.subdomain,
+                    "status": organization.status,
+                },
+                "onboarding": {
+                    "status": onboarding.status,
+                    "current_step": onboarding.current_step,
+                },
+            },
             status=status.HTTP_201_CREATED
         )
 
@@ -142,7 +173,32 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         )
         serializer.is_valid(raise_exception=True)
 
+        before_data = {
+            "name": org.name,
+            "official_email": org.official_email,
+            "status": org.status,
+            "subdomain": org.subdomain,
+        }
         update_organization(serializer, org, request.user)
+
+        log_platform_action(
+            actor_user=request.user,
+            action="Updated organization from system admin",
+            action_category="organization",
+            target_entity_type="organization",
+            target_entity_id=org.organization_id,
+            target_display=org.name,
+            organization=org,
+            result="success",
+            request=request,
+            before_data=before_data,
+            after_data={
+                "name": org.name,
+                "official_email": org.official_email,
+                "status": org.status,
+                "subdomain": org.subdomain,
+            },
+        )
 
         return Response({"message": "Organization updated"})
 
@@ -158,11 +214,40 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         """
         org = self.get_object()
 
+        before_status = org.status
         result, status_code = change_organization_status(
             org,
             "suspended",
             request.user
         )
+        if status_code == status.HTTP_200_OK:
+            log_platform_action(
+                actor_user=request.user,
+                action="Suspended organization from system admin",
+                action_category="organization",
+                target_entity_type="organization",
+                target_entity_id=org.organization_id,
+                target_display=org.name,
+                organization=org,
+                result="success",
+                request=request,
+                before_data={"status": before_status},
+                after_data={"status": org.status},
+            )
+        else:
+            log_platform_action(
+                actor_user=request.user,
+                action="Failed to suspend organization from system admin",
+                action_category="organization",
+                target_entity_type="organization",
+                target_entity_id=org.organization_id,
+                target_display=org.name,
+                organization=org,
+                result="failed",
+                reason=result.get("error"),
+                request=request,
+                before_data={"status": before_status},
+            )
 
         return Response(result, status=status_code)
 
@@ -178,11 +263,40 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         """
         org = self.get_object()
 
+        before_status = org.status
         result, status_code = change_organization_status(
             org,
             "active",
             request.user
         )
+        if status_code == status.HTTP_200_OK:
+            log_platform_action(
+                actor_user=request.user,
+                action="Reactivated organization from system admin",
+                action_category="organization",
+                target_entity_type="organization",
+                target_entity_id=org.organization_id,
+                target_display=org.name,
+                organization=org,
+                result="success",
+                request=request,
+                before_data={"status": before_status},
+                after_data={"status": org.status},
+            )
+        else:
+            log_platform_action(
+                actor_user=request.user,
+                action="Failed to reactivate organization from system admin",
+                action_category="organization",
+                target_entity_type="organization",
+                target_entity_id=org.organization_id,
+                target_display=org.name,
+                organization=org,
+                result="failed",
+                reason=result.get("error"),
+                request=request,
+                before_data={"status": before_status},
+            )
 
         return Response(result, status=status_code)
 
@@ -197,9 +311,38 @@ class SystemAdminOrganizationViewSet(viewsets.ModelViewSet):
         """
         org = self.get_object()
 
+        before_status = org.status
         result, status_code = delete_organization(
             org,
             request.user
         )
+        if status_code == status.HTTP_200_OK:
+            log_platform_action(
+                actor_user=request.user,
+                action="Deleted organization from system admin",
+                action_category="organization",
+                target_entity_type="organization",
+                target_entity_id=org.organization_id,
+                target_display=org.name,
+                organization=org,
+                result="success",
+                request=request,
+                before_data={"status": before_status},
+                after_data={"status": org.status},
+            )
+        else:
+            log_platform_action(
+                actor_user=request.user,
+                action="Failed to delete organization from system admin",
+                action_category="organization",
+                target_entity_type="organization",
+                target_entity_id=org.organization_id,
+                target_display=org.name,
+                organization=org,
+                result="failed",
+                reason=result.get("error"),
+                request=request,
+                before_data={"status": before_status},
+            )
 
         return Response(result, status=status_code)

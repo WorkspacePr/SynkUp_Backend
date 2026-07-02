@@ -22,20 +22,23 @@ from api.models import (
     Organizations,
     OrganizationSubscription,
     OrganizationUsers,
+    OrganizationRole,
+    OrganizationUserRole,
     OrganizationModules,
     ActivityLogs,
     Plan,
+    PlanModule,
     Users
 )
+from api.services.registration_verification_service import consume_registration_verification_token
 
 
-def resolve_default_plan():
+def get_free_trial_plan():
     """
-    Returns the default active plan for organization subscriptions.
+    Returns the active Free Trial/default trial plan for public onboarding.
     Preference order:
     - free trial variants
     - free variants
-    - first active plan
     """
     preferred_names = [
         "free trial",
@@ -49,7 +52,38 @@ def resolve_default_plan():
         if plan:
             return plan
 
+    return None
+
+
+def resolve_default_plan():
+    """
+    Returns the default active plan for organization subscriptions.
+    Preference order:
+    - free trial variants
+    - free variants
+    - first active plan
+    """
+    trial_plan = get_free_trial_plan()
+    if trial_plan:
+        return trial_plan
+
     return Plan.objects.filter(is_active=True).order_by("plan").first()
+
+
+def sync_organization_modules_from_plan(organization, plan_obj):
+    if not organization or not plan_obj:
+        return
+
+    plan_modules = PlanModule.objects.filter(plan=plan_obj).select_related("module")
+    for plan_module in plan_modules:
+        OrganizationModules.objects.get_or_create(
+            organization=organization,
+            module=plan_module.module,
+            defaults={
+                "is_enabled": bool(plan_module.is_enabled_by_default),
+                "config_json": {"provisioned_from_plan": plan_obj.plan},
+            },
+        )
 
 
 # ============================================================
@@ -167,14 +201,17 @@ def retrieve_organization(org):
 
     admins = OrganizationUsers.objects.filter(
         organization=org,
+        membership_status='active',
         is_active=True
     ).select_related("user")
 
-    primary_admin = admins.first()
+    primary_admin = admins.filter(is_primary_admin=True).first() or admins.first()
 
     # ---- Derived Metrics ----
     user_count = OrganizationUsers.objects.filter(
-        organization=org
+        organization=org,
+        membership_status='active',
+        is_active=True
     ).count()
 
     unit_count = org.units.count() if hasattr(org, "units") else 0
@@ -258,7 +295,14 @@ def retrieve_organization(org):
 # ============================================================
 
 @transaction.atomic
-def create_organization(serializer, request_user, organization_status="active"):
+def create_organization(
+    serializer,
+    request_user,
+    organization_status="active",
+    registration_verification=None,
+    subscription_status="active",
+    force_plan_obj=None,
+):
     """
     Creates:
     - Organization
@@ -273,11 +317,13 @@ def create_organization(serializer, request_user, organization_status="active"):
     admin_last_name = data["last_name"]
     admin_email = data["email"]
     admin_password = data["password"]
-    plan_obj = data.get("plan_obj") or resolve_default_plan()
+    plan_obj = force_plan_obj or data.get("plan_obj") or resolve_default_plan()
     if not plan_obj:
         raise ValidationError({
             "plan": "No active plan is available. Please create and activate a plan first."
         })
+
+    now = timezone.now()
 
     # Create organization
     organization = Organizations.objects.create(
@@ -288,17 +334,18 @@ def create_organization(serializer, request_user, organization_status="active"):
         organization_type=data["organization_type"],
         industry_sector=data["industry_sector"],
         country=data["country"],
-        city=data["city"],
+        city=data.get("city"),
         status=organization_status,
     )
 
     # Create subscription
-    OrganizationSubscription.objects.create(
+    subscription = OrganizationSubscription.objects.create(
         organization=organization,
         plan=plan_obj,
-        status="active",
-        trial_ends_at=timezone.now() + timezone.timedelta(days=14)
+        status=subscription_status,
+        trial_ends_at=now + timezone.timedelta(days=14)
     )
+    sync_organization_modules_from_plan(organization, plan_obj)
 
     # Create primary admin user
     admin_user = Users.objects.create_user(
@@ -318,17 +365,44 @@ def create_organization(serializer, request_user, organization_status="active"):
     OrganizationUsers.objects.create(
         organization=organization,
         user=admin_user,
-        is_active=True
+        is_active=True,
+        membership_status='active',
+        membership_type='owner',
+        is_primary_admin=True,
+        joined_at=now,
+        invited_at=now,
+        accepted_at=now
     )
 
+    default_roles = ensure_default_org_roles(organization)
+    super_admin_role = default_roles["Super Admin"]
+    OrganizationUserRole.objects.get_or_create(
+        organization=organization,
+        user=admin_user,
+        role=super_admin_role
+    )
+
+    from api.services.onboarding_service import initialize_onboarding_for_organization
+    initialize_onboarding_for_organization(organization, admin_user)
+
     # Log activity
+    activity_user = (
+        request_user
+        if request_user is not None and getattr(request_user, "is_authenticated", False)
+        else admin_user
+    )
     ActivityLogs.objects.create(
-        user=request_user,
-        action=f"System Admin created organization {organization.name}",
+        user=activity_user,
+        action=f"Created organization {organization.name}",
         log_type="organization",
         timestamp=timezone.now().isoformat()
     )
 
+    if registration_verification is not None:
+        consume_registration_verification_token(registration_verification)
+
+    organization._created_subscription = subscription
+    organization._created_primary_admin = admin_user
     return organization
 
 
@@ -368,9 +442,11 @@ def update_organization(serializer, org, user):
     if plan_obj and subscription.plan != plan_obj:
         subscription.plan = plan_obj
         subscription.save(update_fields=["plan"])
+        sync_organization_modules_from_plan(org, plan_obj)
 
     primary_admin = OrganizationUsers.objects.filter(
         organization=org,
+        membership_status='active',
         is_active=True
     ).select_related("user").first()
 
@@ -390,6 +466,14 @@ def update_organization(serializer, org, user):
             admin_user.set_password(data["password"])
 
         admin_user.save()
+
+        if primary_admin and primary_admin.is_primary_admin:
+            super_admin_role = ensure_default_org_roles(org)["Super Admin"]
+            OrganizationUserRole.objects.get_or_create(
+                organization=org,
+                user=admin_user,
+                role=super_admin_role
+            )
 
     ActivityLogs.objects.create(
         user=user,
@@ -418,6 +502,28 @@ def build_unique_username(first_name, last_name, email, exclude_user_id=None):
         counter += 1
 
     return username
+
+
+def get_or_create_org_role(organization, name):
+    role, _ = OrganizationRole.objects.get_or_create(
+        organization=organization,
+        name=name,
+        defaults={"permissions": {}}
+    )
+    return role
+
+
+def ensure_default_org_roles(organization):
+    roles = {}
+    for role_name in [
+        "Super Admin",
+        "Unit Admin",
+        "Audience Admin",
+        "Read-Only Admin",
+        "Member",
+    ]:
+        roles[role_name] = get_or_create_org_role(organization, role_name)
+    return roles
 
 
 # ============================================================
