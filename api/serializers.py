@@ -1,17 +1,70 @@
+import os
+from urllib.parse import urljoin
+
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
+
 from .models import (AttendanceSession, UserProfile, Users, Organizations,
                      Unit, OrganizationAudience, Modules, OrganizationModules,
                      Roles, Permissions, Plan, RolePermissions, Billing,
                      Notifications, ActivityLogs, Invitations, Reports,
                      LoginSessions, SupportTickets, TwoFactorAuth, PasswordResetRequests,
-                     SystemHealth, SystemConfigurations, Settings, OrganizationConfigurations, OrganizationUsers)
+                     SystemHealth, SystemConfigurations, Settings, OrganizationConfigurations,
+                     OrganizationUsers, OrganizationUserIdentifier, OrganizationSubscription, AudienceMember,
+                     OrganizationRole, OrganizationOnboarding,
+                     OrganizationOnboardingStep, TenantAuditLog, PlatformAuditLog,
+                     ReferenceCategory, ReferenceItem)
 from django.contrib.auth import authenticate
+from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth.password_validation import validate_password
 from django.utils import timezone
 from django.utils.text import slugify
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
+
+from .services.registration_verification_service import (
+    is_reserved_subdomain,
+    normalize_subdomain,
+    validate_subdomain_format,
+)
+from .services.reference_data_service import validate_reference_code
+
+
+ORGANIZATION_LOGO_ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
+ORGANIZATION_LOGO_ALLOWED_SIGNATURES = {
+    b"\x89PNG\r\n\x1a\n": "png",
+    b"\xff\xd8\xff": "jpeg",
+}
+ORGANIZATION_LOGO_MAX_BYTES = 2 * 1024 * 1024
+
+
+def _validate_reference_serializer_value(
+    category_code,
+    value,
+    field_label,
+    *,
+    allow_blank=False,
+    store_as="code",
+):
+    normalized = (value or "").strip()
+    if not normalized:
+        if allow_blank:
+            return normalized
+        raise serializers.ValidationError(f"{field_label} is required.")
+
+    resolved = validate_reference_code(
+        category_code,
+        normalized,
+        allow_blank=allow_blank,
+        return_normalized=True,
+        return_field=store_as,
+    )
+    if resolved is None:
+        raise serializers.ValidationError(
+            f"Select a valid {field_label.lower()}."
+        )
+    return resolved
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -94,6 +147,92 @@ class LoginSerializer(serializers.Serializer):
         return data
 
 
+class TenantOrganizationHintSerializer(serializers.Serializer):
+    subdomain = serializers.CharField(required=False, allow_blank=False)
+
+    def validate_subdomain(self, value):
+        return normalize_subdomain(value)
+
+
+class TenantLoginSerializer(serializers.Serializer):
+    organization_hint = TenantOrganizationHintSerializer(required=False, allow_null=True)
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True)
+    remember = serializers.BooleanField(required=False, default=False)
+
+    def validate_email(self, value):
+        return (value or "").strip().lower()
+
+
+class TenantLoginVerifySerializer(serializers.Serializer):
+    challenge_id = serializers.CharField()
+    code = serializers.CharField(min_length=6, max_length=6)
+
+    def validate_code(self, value):
+        normalized = (value or "").strip()
+        if not normalized.isdigit() or len(normalized) != 6:
+            raise serializers.ValidationError("Code must be a 6-digit string.")
+        return normalized
+
+
+class TenantLoginResendSerializer(serializers.Serializer):
+    challenge_id = serializers.CharField()
+
+
+class TenantPasswordResetRequestSerializer(serializers.Serializer):
+    organization_hint = TenantOrganizationHintSerializer()
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        return (value or "").strip().lower()
+
+
+class TenantPasswordResetConfirmSerializer(serializers.Serializer):
+    organization_hint = TenantOrganizationHintSerializer()
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(write_only=True, min_length=8)
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        try:
+            validate_password(attrs["new_password"])
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({
+                "new_password": list(exc.messages)
+            })
+        return attrs
+
+
+class TenantDiscoverySerializer(serializers.Serializer):
+    subdomain = serializers.CharField()
+
+    def validate_subdomain(self, value):
+        return (value or "").strip().lower()
+
+
+class TenantDiscoveryOrganizationResponseSerializer(serializers.Serializer):
+    organization_id = serializers.IntegerField()
+    name = serializers.CharField()
+    subdomain = serializers.CharField()
+    domain = serializers.CharField()
+    logo = serializers.CharField(allow_null=True)
+    status = serializers.CharField()
+
+
+class TenantDiscoveryAuthenticationResponseSerializer(serializers.Serializer):
+    email_password = serializers.BooleanField()
+    google_sso = serializers.BooleanField()
+    microsoft_sso = serializers.BooleanField()
+
+
+class TenantDiscoveryResponseSerializer(serializers.Serializer):
+    success = serializers.BooleanField()
+    organization = TenantDiscoveryOrganizationResponseSerializer()
+    authentication = TenantDiscoveryAuthenticationResponseSerializer()
+    next_step = serializers.CharField()
+
+
 class OrganizationSerializer(serializers.ModelSerializer):
     plan = serializers.CharField(
         source="organizationsubscription.plan.plan",
@@ -110,6 +249,44 @@ class OrganizationSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
 
+class ReferenceItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ReferenceItem
+        fields = [
+            "code",
+            "label",
+            "description",
+            "metadata",
+            "sort_order",
+        ]
+
+
+class ReferenceCategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ReferenceCategory
+        fields = [
+            "code",
+            "name",
+        ]
+
+
+def _generate_unique_organization_slug(name, subdomain, organization_id=None):
+    base_slug = slugify(name or subdomain or "")
+    if not base_slug:
+        base_slug = slugify(subdomain or "organization")
+
+    slug = base_slug
+    counter = 2
+
+    while Organizations.objects.exclude(
+        organization_id=organization_id
+    ).filter(slug=slug).exists():
+        slug = f"{base_slug}-{counter}"
+        counter += 1
+
+    return slug
+
+
 class SystemAdminOrganizationUpsertSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=255)
     official_email = serializers.EmailField()
@@ -120,7 +297,12 @@ class SystemAdminOrganizationUpsertSerializer(serializers.Serializer):
         required=False,
         default="Nigeria"
     )
-    city = serializers.CharField(max_length=100)
+    city = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
     subdomain = serializers.CharField(max_length=255)
     plan = serializers.CharField(
         max_length=100,
@@ -139,6 +321,11 @@ class SystemAdminOrganizationUpsertSerializer(serializers.Serializer):
     password_confirm = serializers.CharField(
         write_only=True,
         required=False
+    )
+    verification_token = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=False
     )
 
     @staticmethod
@@ -170,6 +357,10 @@ class SystemAdminOrganizationUpsertSerializer(serializers.Serializer):
 
     def validate_plan(self, value):
         normalized = (value or "").strip().lower()
+        if self.context.get("public_registration"):
+            raise serializers.ValidationError(
+                "Plan selection is not available during onboarding. Organizations start on Free Trial."
+            )
         if not normalized:
             default_plan = self._resolve_default_plan()
             if not default_plan:
@@ -185,22 +376,44 @@ class SystemAdminOrganizationUpsertSerializer(serializers.Serializer):
         return normalized
 
     def validate_subdomain(self, value):
-        normalized = slugify(value.strip())
-        if not normalized:
-            raise serializers.ValidationError("Subdomain is required")
-        return normalized.lower()
+        normalized = normalize_subdomain(value)
+        format_error = validate_subdomain_format(normalized)
+        if format_error:
+            raise serializers.ValidationError(format_error)
+        if is_reserved_subdomain(normalized):
+            raise serializers.ValidationError("This subdomain is reserved and cannot be used.")
+        return normalized
 
     def validate_country(self, value):
-        normalized = (value or "Nigeria").strip().lower()
-        if normalized != "nigeria":
-            raise serializers.ValidationError("Only Nigeria is supported for now.")
-        return "Nigeria"
+        return _validate_reference_serializer_value(
+            "country",
+            value or "Nigeria",
+            "Country",
+            store_as="label",
+        )
+
+    def validate_organization_type(self, value):
+        return _validate_reference_serializer_value(
+            "organization_type",
+            value,
+            "Organization type",
+            store_as="label",
+        )
+
+    def validate_industry_sector(self, value):
+        return _validate_reference_serializer_value(
+            "industry_sector",
+            value,
+            "Industry sector",
+            store_as="label",
+        )
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
 
         instance = getattr(self, "instance", None)
         is_create = instance is None
+        is_public_registration = bool(self.context.get("public_registration"))
 
         if is_create:
             required_personal_fields = [
@@ -250,7 +463,7 @@ class SystemAdminOrganizationUpsertSerializer(serializers.Serializer):
         current_admin_id = None
 
         if instance:
-            current_admin = instance.organizationusers_set.select_related("user").filter(
+            current_admin = instance.memberships.select_related("user").filter(
                 is_active=True
             ).first()
             current_admin_id = current_admin.user_id if current_admin else None
@@ -268,7 +481,7 @@ class SystemAdminOrganizationUpsertSerializer(serializers.Serializer):
         resolved_name = attrs.get("name") or getattr(instance, "name", None)
         resolved_subdomain = attrs.get("subdomain") or getattr(instance, "subdomain", None)
 
-        slug = self._generate_unique_slug(
+        slug = _generate_unique_organization_slug(
             resolved_name,
             resolved_subdomain,
             current_org_id
@@ -288,7 +501,14 @@ class SystemAdminOrganizationUpsertSerializer(serializers.Serializer):
         )
 
         plan_value = attrs.get("plan")
-        if plan_value is None and instance is None:
+        if is_public_registration and plan_value not in (None, ""):
+            raise serializers.ValidationError({
+                "plan": [
+                    "Plan selection is not available during onboarding. Organizations start on Free Trial."
+                ]
+            })
+
+        if plan_value is None and instance is None and not is_public_registration:
             default_plan = self._resolve_default_plan()
             if not default_plan:
                 raise serializers.ValidationError({
@@ -296,30 +516,12 @@ class SystemAdminOrganizationUpsertSerializer(serializers.Serializer):
                 })
             attrs["plan"] = default_plan.plan
             attrs["plan_obj"] = default_plan
-        elif plan_value is not None:
+        elif plan_value is not None and not is_public_registration:
             normalized_plan = self.validate_plan(plan_value)
             attrs["plan"] = normalized_plan
             attrs["plan_obj"] = Plan.objects.get(plan=normalized_plan)
 
         return attrs
-
-    @staticmethod
-    def _generate_unique_slug(name, subdomain, organization_id=None):
-        base_slug = slugify(name or subdomain or "")
-        if not base_slug:
-            base_slug = slugify(subdomain or "organization")
-
-        slug = base_slug
-        counter = 2
-
-        while Organizations.objects.exclude(
-            organization_id=organization_id
-        ).filter(slug=slug).exists():
-            slug = f"{base_slug}-{counter}"
-            counter += 1
-
-        return slug
-
 
 class UnitSerializer(serializers.ModelSerializer):
 
@@ -329,11 +531,200 @@ class UnitSerializer(serializers.ModelSerializer):
         read_only_fields = ('organization',)
 
 
+class OnboardingUnitSetupSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Unit
+        fields = [
+            'unit_id',
+            'organization',
+            'name',
+            'type',
+            'description',
+            'location',
+            'city',
+            'state_region',
+            'country',
+            'is_active',
+            'is_archived',
+            'created_by',
+            'updated_by',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = (
+            'unit_id',
+            'organization',
+            'is_active',
+            'is_archived',
+            'created_by',
+            'updated_by',
+            'created_at',
+            'updated_at',
+        )
+
+    def validate_name(self, value):
+        value = (value or '').strip()
+        if not value:
+            raise serializers.ValidationError('Name is required.')
+        return value
+
+    def validate_type(self, value):
+        if value in (None, ""):
+            return value
+        return _validate_reference_serializer_value(
+            "unit_type",
+            value,
+            "Unit type",
+            allow_blank=True,
+        )
+
+    def validate_country(self, value):
+        if value in (None, ""):
+            return value
+        return _validate_reference_serializer_value(
+            "country",
+            value,
+            "Country",
+            allow_blank=True,
+            store_as="label",
+        )
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        organization = self.context.get('organization')
+        request = self.context.get('request')
+        instance = getattr(self, 'instance', None)
+
+        if organization is None and request is not None:
+            organization = getattr(request, 'organization', None)
+        if organization is None:
+            raise serializers.ValidationError({
+                'organization': 'Organization context is required.'
+            })
+
+        name = attrs.get('name', getattr(instance, 'name', None))
+        if name:
+            queryset = Unit.objects.filter(
+                organization=organization,
+                name__iexact=name.strip(),
+            )
+            if instance is not None:
+                queryset = queryset.exclude(unit_id=instance.unit_id)
+            if queryset.exists():
+                raise serializers.ValidationError({
+                    'name': 'A unit with this name already exists in the organization.'
+                })
+
+        return attrs
+
+
 class OrganizationAudienceSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrganizationAudience
         fields = '__all__'
         read_only_fields = ('organization',)
+
+
+class OnboardingAudienceSetupSerializer(serializers.ModelSerializer):
+    unit_id = serializers.IntegerField(write_only=True)
+    assigned_admin_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        required=False,
+        allow_empty=True,
+        write_only=True,
+    )
+
+    class Meta:
+        model = OrganizationAudience
+        fields = [
+            'audience_id',
+            'organization',
+            'name',
+            'audience_type',
+            'unit',
+            'unit_id',
+            'description',
+            'expected_member_count',
+            'assigned_admin_ids',
+            'metadata',
+            'is_active',
+            'is_archived',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = (
+            'audience_id',
+            'organization',
+            'unit',
+            'is_active',
+            'is_archived',
+            'created_at',
+            'updated_at',
+        )
+
+    def validate_name(self, value):
+        value = (value or '').strip()
+        if not value:
+            raise serializers.ValidationError('Name is required.')
+        return value
+
+    def validate_audience_type(self, value):
+        return _validate_reference_serializer_value(
+            "audience_type",
+            value,
+            "Audience type",
+        )
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        organization = self.context.get('organization')
+        request = self.context.get('request')
+        instance = getattr(self, 'instance', None)
+        if organization is None and request is not None:
+            organization = getattr(request, 'organization', None)
+        if organization is None:
+            raise serializers.ValidationError({'organization': 'Organization context is required.'})
+
+        unit_id = attrs.get('unit_id')
+        resolved_unit = None
+        if unit_id is not None:
+            resolved_unit = Unit.objects.filter(
+                organization=organization,
+                unit_id=unit_id,
+            ).first()
+            if not resolved_unit:
+                raise serializers.ValidationError({'unit_id': 'Unit must belong to the resolved organization.'})
+        else:
+            resolved_unit = getattr(instance, 'unit', None)
+            if resolved_unit is None:
+                raise serializers.ValidationError({'unit_id': 'Unit is required.'})
+
+        name = attrs.get('name', getattr(instance, 'name', None))
+        if name:
+            queryset = OrganizationAudience.objects.filter(
+                unit=resolved_unit,
+                name__iexact=name.strip(),
+            )
+            if instance is not None:
+                queryset = queryset.exclude(audience_id=instance.audience_id)
+            if queryset.exists():
+                raise serializers.ValidationError({'name': 'An audience with this name already exists in the selected unit.'})
+
+        assigned_admin_ids = attrs.get('assigned_admin_ids', None)
+        if assigned_admin_ids is not None:
+            memberships = OrganizationUsers.objects.filter(
+                organization=organization,
+                user_id__in=assigned_admin_ids,
+                membership_status='active',
+                is_active=True,
+            )
+            if memberships.count() != len(set(assigned_admin_ids)):
+                raise serializers.ValidationError({
+                    'assigned_admin_ids': 'Assigned admins must be active organization users in the same organization.'
+                })
+
+        attrs['resolved_unit'] = resolved_unit
+        return attrs
 
 
 class ModuleSerializer(serializers.ModelSerializer):
@@ -359,6 +750,96 @@ class OrganizationModuleSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrganizationModules
         fields = '__all__'
+
+
+class AudienceMemberSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source='user.username', read_only=True)
+    email = serializers.CharField(source='user.email', read_only=True)
+    identifier_type = serializers.SerializerMethodField()
+    identifier_value = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AudienceMember
+        fields = '__all__'
+
+    def _get_primary_identifier(self, obj):
+        return OrganizationUserIdentifier.objects.filter(
+            organization=obj.audience.organization,
+            user=obj.user,
+            is_active=True,
+        ).order_by('-is_primary', 'id').first()
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_identifier_type(self, obj):
+        identifier = self._get_primary_identifier(obj)
+        return getattr(identifier, 'identifier_type', None)
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_identifier_value(self, obj):
+        identifier = self._get_primary_identifier(obj)
+        return getattr(identifier, 'identifier_value', None)
+
+
+class OnboardingAudienceMemberInputSerializer(serializers.Serializer):
+    first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    email = serializers.EmailField()
+    identifier = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    identifier_type = serializers.CharField(max_length=100, required=False, allow_blank=True)
+
+    def validate_first_name(self, value):
+        return (value or "").strip()
+
+    def validate_last_name(self, value):
+        return (value or "").strip()
+
+    def validate_identifier(self, value):
+        return (value or "").strip()
+
+    def validate_identifier_type(self, value):
+        normalized = (value or "").strip()
+        if not normalized:
+            return "custom"
+        return _validate_reference_serializer_value(
+            "attendance_identifier",
+            normalized,
+            "Identifier type",
+        )
+
+
+class OnboardingAudienceMembersAddSerializer(serializers.Serializer):
+    members = OnboardingAudienceMemberInputSerializer(many=True)
+
+    def validate_members(self, value):
+        if not value:
+            raise serializers.ValidationError("Provide at least one member.")
+        return value
+
+
+class OnboardingAudienceMembersImportSerializer(serializers.Serializer):
+    file = serializers.FileField()
+
+
+class SubscriptionPlanSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = Plan
+        fields = '__all__'
+
+
+class OrganizationSubscriptionSerializer(serializers.ModelSerializer):
+
+    plan = SubscriptionPlanSerializer(read_only=True)
+
+    class Meta:
+        model = OrganizationSubscription
+        fields = '__all__'
+
+
+class CreateSubscriptionSerializer(serializers.Serializer):
+
+    organization_id = serializers.IntegerField()
+    plan_id = serializers.CharField()
 
 
 class RoleSerializer(serializers.ModelSerializer):
@@ -389,22 +870,40 @@ class PlanSerializer(serializers.ModelSerializer):
     can_suspend = serializers.SerializerMethodField()
     can_delete = serializers.SerializerMethodField()
     status_display = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
+    modules = serializers.SerializerMethodField()
+    features = serializers.SerializerMethodField()
+    module_ids = serializers.SerializerMethodField()
+    module_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Plan
         fields = [
             'plan',
+            'max_units_allowed',
+            'max_users_allowed',
             'amount_monthly',
             'amount_yearly',
             'organization_count',
             'is_active',
+            'status',
             'status_display',
+            'modules',
+            'features',
+            'module_ids',
+            'module_count',
             'can_suspend',
             'can_delete',
             'created_at',
             'updated_at'
         ]
         read_only_fields = ['organization_count', 'created_at', 'updated_at']
+
+    def _ordered_modules(self, obj, *, order_by="module_name"):
+        prefetched_modules = getattr(obj, "_prefetched_objects_cache", {}).get("modules")
+        if prefetched_modules is not None:
+            return sorted(prefetched_modules, key=lambda module: getattr(module, order_by))
+        return obj.modules.order_by(order_by)
 
     def get_can_suspend(self, obj):
         """Check if plan can be suspended"""
@@ -417,6 +916,40 @@ class PlanSerializer(serializers.ModelSerializer):
     def get_status_display(self, obj):
         """Get human-readable status"""
         return "Active" if obj.is_active else "Suspended"
+
+    def get_status(self, obj):
+        return "active" if obj.is_active else "suspended"
+
+    def get_modules(self, obj):
+        modules = self._ordered_modules(obj)
+        return list(
+            {
+                'module_id': module.module_id,
+                'module_name': module.module_name,
+                'description': module.description,
+            }
+            for module in modules
+        )
+
+    def get_features(self, obj):
+        modules = self._ordered_modules(obj)
+        return list(
+            module.module_name
+            for module in modules
+        )
+
+    def get_module_ids(self, obj):
+        modules = self._ordered_modules(obj, order_by='module_id')
+        return list(
+            module.module_id
+            for module in modules
+        )
+
+    def get_module_count(self, obj):
+        prefetched_modules = getattr(obj, "_prefetched_objects_cache", {}).get("modules")
+        if prefetched_modules is not None:
+            return len(prefetched_modules)
+        return obj.modules.count()
 
 
 class PlanOptionSerializer(serializers.ModelSerializer):
@@ -434,13 +967,22 @@ class PlanOptionSerializer(serializers.ModelSerializer):
 class PlanCreateSerializer(serializers.ModelSerializer):
     """Serializer for creating new subscription plans"""
 
+    module_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        required=False,
+        write_only=True
+    )
+
     class Meta:
         model = Plan
         fields = [
             'plan',
+            'max_units_allowed',
+            'max_users_allowed',
             'amount_monthly',
             'amount_yearly',
-            'is_active'
+            'is_active',
+            'module_ids'
         ]
 
     def validate_plan(self, value):
@@ -460,6 +1002,42 @@ class PlanCreateSerializer(serializers.ModelSerializer):
             })
 
         return data
+
+    def validate_module_ids(self, value):
+        modules_count = Modules.objects.filter(
+            module_id__in=value
+        ).count()
+
+        if modules_count != len(set(value)):
+            raise serializers.ValidationError(
+                'One or more module_ids are invalid.'
+            )
+
+        return list(dict.fromkeys(value))
+
+    def create(self, validated_data):
+        module_ids = validated_data.pop('module_ids', [])
+        plan = Plan.objects.create(**validated_data)
+
+        if module_ids:
+            modules = Modules.objects.filter(module_id__in=module_ids)
+            plan.modules.set(modules)
+
+        return plan
+
+    def update(self, instance, validated_data):
+        module_ids = validated_data.pop('module_ids', None)
+
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+
+        instance.save()
+
+        if module_ids is not None:
+            modules = Modules.objects.filter(module_id__in=module_ids)
+            instance.modules.set(modules)
+
+        return instance
 
 
 class PlanListSerializer(serializers.ModelSerializer):
@@ -698,16 +1276,392 @@ class InvitationSerializer(serializers.ModelSerializer):
         source='organization.name', read_only=True)
     invited_by_username = serializers.CharField(
         source='invited_by.username', read_only=True)
+    invited_role_name = serializers.CharField(
+        source='invited_role.name', read_only=True)
+    invited_unit_name = serializers.CharField(
+        source='invited_unit.name', read_only=True)
+    invited_audience_name = serializers.CharField(
+        source='invited_audience.name', read_only=True)
 
     class Meta:
         model = Invitations
         fields = '__all__'
-        read_only_fields = ['invite_id', 'created_at']
+        read_only_fields = [
+            'invite_id',
+            'status',
+            'token',
+            'accepted_at',
+            'declined_at',
+            'revoked_at',
+            'revoked_by',
+            'created_at',
+            'updated_at',
+        ]
 
-    def create(self, validated_data):
-        validated_data['created_at'] = timezone.now().isoformat()
-        validated_data['status'] = 'pending'
-        return super().create(validated_data)
+
+class InvitationCreateSerializer(serializers.Serializer):
+    organization_id = serializers.IntegerField()
+    invited_email = serializers.EmailField()
+    invited_role_id = serializers.IntegerField()
+    invited_unit_id = serializers.IntegerField(required=False, allow_null=True)
+    invited_audience_id = serializers.IntegerField(required=False, allow_null=True)
+    expires_in_days = serializers.IntegerField(required=False, min_value=1, max_value=30, default=7)
+
+    def validate_invited_role_id(self, value):
+        if not OrganizationRole.objects.filter(pk=value).exists():
+            raise serializers.ValidationError('Invited role not found.')
+        return value
+
+
+class OnboardingAdminInviteSerializer(serializers.Serializer):
+    invited_email = serializers.EmailField()
+    invited_role_id = serializers.IntegerField()
+    invited_unit_id = serializers.IntegerField(required=False, allow_null=True)
+    invited_audience_id = serializers.IntegerField(required=False, allow_null=True)
+    message = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    expires_in_days = serializers.IntegerField(required=False, min_value=1, max_value=30, default=7)
+
+    def validate_invited_role_id(self, value):
+        if not OrganizationRole.objects.filter(pk=value).exists():
+            raise serializers.ValidationError("Invited role not found.")
+        return value
+
+
+class OnboardingAdminInviteSkipSerializer(serializers.Serializer):
+    reason = serializers.CharField(required=False, allow_blank=False)
+
+
+class RegistrationVerificationSendSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    organization_name = serializers.CharField(max_length=255)
+    subdomain = serializers.CharField(max_length=255)
+
+    def validate_organization_name(self, value):
+        value = (value or "").strip()
+        if not value:
+            raise serializers.ValidationError("Organization name is required.")
+        return value
+
+    def validate_subdomain(self, value):
+        normalized = normalize_subdomain(value)
+        format_error = validate_subdomain_format(normalized)
+        if format_error:
+            raise serializers.ValidationError(format_error)
+        if is_reserved_subdomain(normalized):
+            raise serializers.ValidationError("This subdomain is reserved and cannot be used.")
+        return normalized
+
+
+class RegistrationVerificationCodeSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.CharField(min_length=6, max_length=6)
+
+    def validate_code(self, value):
+        normalized = (value or "").strip()
+        if not normalized.isdigit() or len(normalized) != 6:
+            raise serializers.ValidationError("Code must be a 6-digit string.")
+        return normalized
+
+
+class InvitationAcceptSerializer(serializers.Serializer):
+    token = serializers.CharField()
+    first_name = serializers.CharField(required=False, allow_blank=False, max_length=150)
+    last_name = serializers.CharField(required=False, allow_blank=False, max_length=150)
+    username = serializers.CharField(required=False, allow_blank=False, max_length=255)
+    password = serializers.CharField(required=False, write_only=True, min_length=8)
+    password_confirm = serializers.CharField(required=False, write_only=True)
+
+    def validate(self, attrs):
+        password = attrs.get('password')
+        password_confirm = attrs.get('password_confirm')
+
+        if password or password_confirm:
+            if password != password_confirm:
+                raise serializers.ValidationError({
+                    'password_confirm': "Passwords don't match"
+                })
+            try:
+                validate_password(password)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError({
+                    'password': list(exc.messages)
+                })
+
+        return attrs
+
+
+class OrganizationOnboardingStepSerializer(serializers.ModelSerializer):
+    completed_by_email = serializers.CharField(source='completed_by.email', read_only=True)
+    skipped_by_email = serializers.CharField(source='skipped_by.email', read_only=True)
+
+    class Meta:
+        model = OrganizationOnboardingStep
+        fields = '__all__'
+
+
+class OrganizationOnboardingSerializer(serializers.ModelSerializer):
+    organization_name = serializers.CharField(source='organization.name', read_only=True)
+    started_by_email = serializers.CharField(source='started_by.email', read_only=True)
+    completed_by_email = serializers.CharField(source='completed_by.email', read_only=True)
+    steps = OrganizationOnboardingStepSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = OrganizationOnboarding
+        fields = '__all__'
+
+
+class OrganizationRoleOptionSerializer(serializers.ModelSerializer):
+    role_id = serializers.IntegerField(source="id", read_only=True)
+
+    class Meta:
+        model = OrganizationRole
+        fields = [
+            "role_id",
+            "name",
+        ]
+
+
+class OnboardingStepMutationSerializer(serializers.Serializer):
+    metadata = serializers.JSONField(required=False)
+    reason = serializers.CharField(required=False, allow_blank=False)
+
+
+class OrganizationProfileOnboardingSerializer(serializers.ModelSerializer):
+    logo = serializers.FileField(required=False, allow_null=True)
+
+    class Meta:
+        model = Organizations
+        fields = [
+            "organization_id",
+            "name",
+            "organization_type",
+            "industry_sector",
+            "official_email",
+            "country",
+            "city",
+            "subdomain",
+            "slug",
+            "logo",
+            "timezone",
+            "phone",
+            "address",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "organization_id",
+            "slug",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        logo = getattr(instance, "logo", None)
+        if not logo:
+            data["logo"] = None
+            return data
+
+        logo_url = getattr(logo, "url", None)
+        if not logo_url:
+            data["logo"] = None
+            return data
+
+        public_base_url = getattr(settings, "BACKEND_PUBLIC_BASE_URL", "").strip()
+        request = self.context.get("request")
+        if public_base_url:
+            data["logo"] = urljoin(f"{public_base_url.rstrip('/')}/", logo_url.lstrip("/"))
+        elif request is not None:
+            try:
+                data["logo"] = request.build_absolute_uri(logo_url)
+            except Exception:
+                data["logo"] = logo_url
+        else:
+            data["logo"] = logo_url
+        return data
+
+    def validate_name(self, value):
+        value = (value or "").strip()
+        if not value:
+            raise serializers.ValidationError("Name is required.")
+        return value
+
+    def validate_logo(self, value):
+        if value in (None, ""):
+            return None
+
+        filename = getattr(value, "name", "") or ""
+        extension = os.path.splitext(filename)[1].lower()
+        if extension not in ORGANIZATION_LOGO_ALLOWED_EXTENSIONS:
+            raise serializers.ValidationError(
+                "Logo must be a PNG or JPEG file."
+            )
+
+        file_size = getattr(value, "size", None)
+        if file_size is not None and file_size > ORGANIZATION_LOGO_MAX_BYTES:
+            raise serializers.ValidationError(
+                "Logo must be 2MB or smaller."
+            )
+
+        current_position = value.tell() if hasattr(value, "tell") else None
+        header = value.read(8)
+        if hasattr(value, "seek"):
+            value.seek(current_position or 0)
+
+        if not any(header.startswith(signature) for signature in ORGANIZATION_LOGO_ALLOWED_SIGNATURES):
+            raise serializers.ValidationError(
+                "Uploaded logo is not a valid PNG or JPEG image."
+            )
+
+        return value
+
+    def validate_organization_type(self, value):
+        return _validate_reference_serializer_value(
+            "organization_type",
+            value,
+            "Organization type",
+            store_as="label",
+        )
+
+    def validate_industry_sector(self, value):
+        if value in (None, ""):
+            return value
+        return _validate_reference_serializer_value(
+            "industry_sector",
+            value,
+            "Industry sector",
+            allow_blank=True,
+            store_as="label",
+        )
+
+    def validate_country(self, value):
+        if value in (None, ""):
+            return value
+        return _validate_reference_serializer_value(
+            "country",
+            value,
+            "Country",
+            allow_blank=True,
+            store_as="label",
+        )
+
+    def validate_timezone(self, value):
+        if value in (None, ""):
+            return value
+        return _validate_reference_serializer_value(
+            "timezone",
+            value,
+            "Timezone",
+            allow_blank=True,
+        )
+
+    def validate_subdomain(self, value):
+        normalized = slugify((value or "").strip()).lower()
+        if not normalized:
+            raise serializers.ValidationError("Subdomain is required.")
+        return normalized
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        instance = getattr(self, "instance", None)
+        is_platform_admin = bool(self.context.get("is_platform_admin"))
+
+        resolved_name = attrs.get("name", getattr(instance, "name", None))
+        resolved_org_type = attrs.get(
+            "organization_type",
+            getattr(instance, "organization_type", None),
+        )
+        resolved_subdomain = attrs.get("subdomain", getattr(instance, "subdomain", None))
+
+        if not resolved_name:
+            raise serializers.ValidationError({"name": "Name is required."})
+        if hasattr(Organizations, "organization_type") and not resolved_org_type:
+            raise serializers.ValidationError({
+                "organization_type": "Organization type is required."
+            })
+
+        if instance and "subdomain" in attrs and attrs["subdomain"] != instance.subdomain:
+            onboarding = getattr(instance, "onboarding", None)
+            if (
+                onboarding
+                and onboarding.status == OrganizationOnboarding.STATUS_COMPLETED
+                and not is_platform_admin
+            ):
+                raise serializers.ValidationError({
+                    "subdomain": "Subdomain cannot be changed after onboarding is completed."
+                })
+
+        if resolved_subdomain:
+            subdomain_qs = Organizations.objects.exclude(
+                organization_id=getattr(instance, "organization_id", None)
+            ).filter(subdomain=resolved_subdomain)
+            if subdomain_qs.exists():
+                raise serializers.ValidationError({
+                    "subdomain": "An organization with this subdomain already exists."
+                })
+
+        next_slug = _generate_unique_organization_slug(
+            resolved_name,
+            resolved_subdomain,
+            getattr(instance, "organization_id", None),
+        )
+        slug_qs = Organizations.objects.exclude(
+            organization_id=getattr(instance, "organization_id", None)
+        ).filter(slug=next_slug)
+        if slug_qs.exists():
+            raise serializers.ValidationError({
+                "name": "This organization name would conflict with an existing slug."
+            })
+
+        attrs["slug"] = next_slug
+        return attrs
+
+    def update(self, instance, validated_data):
+        slug = validated_data.pop("slug", None)
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        if slug:
+            instance.slug = slug
+        instance.save()
+        return instance
+
+
+class OrganizationOnboardingReviewSerializer(serializers.Serializer):
+    organization = OrganizationProfileOnboardingSerializer()
+    primary_admin = serializers.JSONField()
+    subscription = serializers.JSONField()
+    onboarding = OrganizationOnboardingSerializer()
+    unit_count = serializers.IntegerField()
+    audience_count = serializers.IntegerField()
+    invited_admin_count = serializers.IntegerField()
+    pending_admin_invite_count = serializers.IntegerField()
+    accepted_admin_invite_count = serializers.IntegerField()
+    revoked_admin_invite_count = serializers.IntegerField()
+    admin_invites_skipped = serializers.BooleanField()
+    blocking_issues = serializers.ListField(child=serializers.JSONField())
+    can_launch = serializers.BooleanField()
+
+
+class TenantAuditLogSerializer(serializers.ModelSerializer):
+    actor_user_email = serializers.CharField(source='actor_user.email', read_only=True)
+    organization_name = serializers.CharField(source='organization.name', read_only=True)
+    unit_name = serializers.CharField(source='unit.name', read_only=True)
+    audience_name = serializers.CharField(source='audience.name', read_only=True)
+
+    class Meta:
+        model = TenantAuditLog
+        fields = '__all__'
+
+
+class PlatformAuditLogSerializer(serializers.ModelSerializer):
+    actor_user_email = serializers.CharField(source='actor_user.email', read_only=True)
+    organization_name = serializers.CharField(source='organization.name', read_only=True)
+
+    class Meta:
+        model = PlatformAuditLog
+        fields = '__all__'
 
 
 class ReportSerializer(serializers.ModelSerializer):

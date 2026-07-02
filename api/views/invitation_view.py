@@ -1,66 +1,93 @@
 """
 Invitation Management Views
-Handles organization invitations
+Handles organization invitation lifecycle
 """
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
-from django.db.models import Q
 
-from ..models import Invitations, OrganizationUsers
-from ..serializers import InvitationSerializer
+from ..models import Invitations
+from ..serializers import (
+    InvitationAcceptSerializer,
+    InvitationCreateSerializer,
+    InvitationSerializer,
+)
+from ..services.invitation_service import (
+    accept_invitation,
+    decline_invitation,
+    get_user_invitation_queryset,
+    create_invitation,
+    revoke_invitation,
+)
+from ..services.tenant_context_service import require_tenant_context, validate_tenant_payload_scope
 
 
 class InvitationViewSet(viewsets.ModelViewSet):
     queryset = Invitations.objects.all()
     serializer_class = InvitationSerializer
     permission_classes = [IsAuthenticated]
-    
+
+    def get_serializer_class(self):
+        if self.action == 'create':
+            return InvitationCreateSerializer
+        if self.action in {'accept', 'decline'}:
+            return InvitationAcceptSerializer
+        return InvitationSerializer
+
+    def get_permissions(self):
+        if self.action in {'accept', 'decline'}:
+            return [AllowAny()]
+        return super().get_permissions()
+
     def get_queryset(self):
-        user_orgs = OrganizationUsers.objects.filter(
-            user=self.request.user
-        ).values_list('organization_id', flat=True)
-        return Invitations.objects.filter(
-            Q(organization_id__in=user_orgs) | Q(invited_by=self.request.user)
+        return get_user_invitation_queryset(self.request.user)
+
+    def create(self, request, *args, **kwargs):
+        require_tenant_context(request)
+        validate_tenant_payload_scope(request)
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        result, status_code = create_invitation(
+            request.user,
+            serializer.validated_data,
+            request=request,
         )
-    
-    @action(detail=True, methods=['post'])
-    def accept(self, request, pk=None):
-        """Accept invitation"""
-        invitation = self.get_object()
-        
-        # Check if invitation is for current user's email
-        if invitation.invited_email != request.user.email:
-            return Response({'error': 'This invitation is not for you'}, 
-                          status=status.HTTP_403_FORBIDDEN)
-        
-        if invitation.status != 'pending':
-            return Response({'error': 'Invitation already processed'}, 
-                          status=status.HTTP_400_BAD_REQUEST)
-        
-        # Add user to organization
-        OrganizationUsers.objects.create(
-            organization=invitation.organization,
-            user=request.user,
-            role_in_org='member'
+        if isinstance(result, dict):
+            return Response(result, status=status_code)
+
+        return Response(
+            InvitationSerializer(result).data,
+            status=status_code
         )
-        
-        invitation.status = 'accepted'
-        invitation.save()
-        
-        return Response({'message': 'Invitation accepted successfully'})
-    
+
+    @action(detail=False, methods=['post'])
+    def accept(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        result, status_code = accept_invitation(
+            serializer.validated_data['token'],
+            serializer.validated_data,
+            acting_user=request.user if request.user.is_authenticated else None,
+            request=request,
+        )
+        return Response(result, status=status_code)
+
+    @action(detail=False, methods=['post'])
+    def decline(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        result, status_code = decline_invitation(
+            serializer.validated_data['token'],
+            acting_user=request.user if request.user.is_authenticated else None
+        )
+        return Response(result, status=status_code)
+
     @action(detail=True, methods=['post'])
-    def decline(self, request, pk=None):
-        """Decline invitation"""
+    def revoke(self, request, pk=None):
         invitation = self.get_object()
-        
-        if invitation.invited_email != request.user.email:
-            return Response({'error': 'This invitation is not for you'}, 
-                          status=status.HTTP_403_FORBIDDEN)
-        
-        invitation.status = 'declined'
-        invitation.save()
-        
-        return Response({'message': 'Invitation declined'})
+        result, status_code = revoke_invitation(invitation, request.user, request=request)
+        return Response(result, status=status_code)

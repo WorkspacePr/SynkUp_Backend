@@ -12,12 +12,18 @@ Views should call these functions and return responses.
 """
 
 import logging
+import secrets
 from base64 import urlsafe_b64encode, urlsafe_b64decode
+from datetime import datetime
 from datetime import timedelta
+from urllib.parse import urlencode
 
+from django.core.cache import cache
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
+from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
@@ -28,15 +34,37 @@ from api.models import (
     Users,
     EmailOTPCodes,
     LoginSessions,
-    ActivityLogs
+    ActivityLogs,
+    OrganizationRolePermission,
+    OrganizationUserRole,
+    OrganizationUsers,
+    Organizations,
 )
+from api.permissions import user_has_platform_role
+from api.services.audit_service import log_tenant_action
+from api.services.onboarding_service import get_onboarding_status
+from api.services.platform_audit_service import log_platform_action
+from api.services.registration_verification_service import normalize_subdomain
 
 from api.utils.otp_utils import create_email_otp
+from api.utils.email_branding import build_email_brand_context
 from api.utils.emailing import send_html_email
 
 
 logger = logging.getLogger(__name__)
 token_generator = PasswordResetTokenGenerator()
+GENERIC_LOGIN_OTP_ERROR = "Invalid or expired OTP."
+GENERIC_PASSWORD_RESET_MESSAGE = "If the account exists, a reset link will be sent."
+TENANT_CLAIM_KEYS = (
+    "organization_id",
+    "current_organization_id",
+    "membership_id",
+    "tenant_roles",
+    "tenant_permissions",
+    "unit_scope",
+    "audience_scope",
+    "email",
+)
 
 
 def get_remember_me_refresh_lifetime():
@@ -49,6 +77,42 @@ def get_remember_me_refresh_lifetime():
         "REMEMBER_ME_REFRESH_LIFETIME",
         timedelta(days=21)
     )
+
+
+def get_tenant_login_challenge_ttl():
+    return getattr(
+        settings,
+        "TENANT_LOGIN_CHALLENGE_TTL",
+        timedelta(minutes=10),
+    )
+
+
+def _tenant_login_challenge_seconds():
+    return max(int(get_tenant_login_challenge_ttl().total_seconds()), 1)
+
+
+def _tenant_login_challenge_cache_key(challenge_id):
+    return f"tenant_login_challenge:{challenge_id}"
+
+
+def _tenant_login_otp_purpose(challenge_id):
+    return f"tlogin_{challenge_id[:16]}"
+
+
+def _build_frontend_reset_url(*, uidb64, token, subdomain=None):
+    frontend_url = getattr(settings, "FRONTEND_URL", "http://localhost:3000").rstrip("/")
+    reset_path = getattr(settings, "FRONTEND_RESET_PASSWORD_PATH", "/reset-password")
+    if not str(reset_path).startswith("/"):
+        reset_path = f"/{reset_path}"
+
+    query = {
+        "uid": uidb64,
+        "token": token,
+    }
+    if subdomain:
+        query["subdomain"] = subdomain
+
+    return f"{frontend_url}{reset_path}?{urlencode(query)}"
 
 
 def build_token_pair(user, remember=False):
@@ -64,6 +128,248 @@ def build_token_pair(user, remember=False):
     return {
         "refresh": str(refresh),
         "access": str(refresh.access_token),
+    }
+
+
+def _get_org_role_assignments(user, organization):
+    return list(
+        OrganizationUserRole.objects.filter(
+            user=user,
+            organization=organization,
+        ).select_related("role", "unit", "audience")
+    )
+
+
+def _get_org_permission_codes(role_assignments):
+    role_ids = {assignment.role_id for assignment in role_assignments}
+    if not role_ids:
+        return []
+    return sorted(
+        set(
+            OrganizationRolePermission.objects.filter(
+                role_id__in=role_ids
+            ).values_list("permission__code", flat=True)
+        )
+    )
+
+
+def _get_membership_summary(membership):
+    return {
+        "membership_id": membership.pk,
+        "membership_status": membership.membership_status,
+        "membership_type": membership.membership_type,
+        "is_primary_admin": bool(membership.is_primary_admin),
+        "unit_id": membership.unit_id,
+    }
+
+
+def _get_user_summary(user):
+    return {
+        "user_id": user.user_id,
+        "email": user.email,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+    }
+
+
+def _get_organization_summary(organization):
+    return {
+        "organization_id": organization.organization_id,
+        "name": organization.name,
+        "subdomain": organization.subdomain,
+        "status": organization.status,
+    }
+
+
+def get_tenant_access_summary(user, organization, membership=None):
+    role_assignments = _get_org_role_assignments(user, organization)
+    permission_codes = _get_org_permission_codes(role_assignments)
+
+    role_names = sorted({assignment.role.name for assignment in role_assignments})
+    unit_scope = {assignment.unit_id for assignment in role_assignments if assignment.unit_id}
+    if membership and membership.unit_id:
+        unit_scope.add(membership.unit_id)
+    audience_scope = sorted(
+        {assignment.audience_id for assignment in role_assignments if assignment.audience_id}
+    )
+
+    return {
+        "roles": role_names,
+        "permissions": permission_codes,
+        "unit_scope": sorted(unit_scope),
+        "audience_scope": audience_scope,
+        "has_org_wide_role": any(
+            assignment.unit_id is None and assignment.audience_id is None
+            for assignment in role_assignments
+        ),
+    }
+
+
+def _get_onboarding_summary(organization):
+    onboarding = get_onboarding_status(organization)
+    return {
+        "status": onboarding.status,
+        "current_step": onboarding.current_step,
+        "launched": onboarding.status == "completed",
+    }
+
+
+def get_tenant_redirect_target(organization, onboarding_summary=None):
+    summary = onboarding_summary or _get_onboarding_summary(organization)
+    return "dashboard" if summary["launched"] else "onboarding"
+
+
+def get_tenant_login_context(user, organization, membership=None):
+    if membership is None:
+        membership = OrganizationUsers.objects.filter(
+            organization=organization,
+            user=user,
+        ).select_related("organization", "unit").first()
+    if membership is None:
+        raise ValueError("Active tenant membership is required.")
+
+    access_summary = get_tenant_access_summary(user, organization, membership)
+    onboarding_summary = _get_onboarding_summary(organization)
+    return {
+        "user": _get_user_summary(user),
+        "organization": _get_organization_summary(organization),
+        "membership": _get_membership_summary(membership),
+        "access": access_summary,
+        "onboarding": onboarding_summary,
+        "redirect_target": get_tenant_redirect_target(organization, onboarding_summary),
+    }
+
+
+def build_tenant_token_pair(
+    user,
+    organization,
+    membership,
+    *,
+    access_summary=None,
+    remember=False,
+):
+    refresh = RefreshToken.for_user(user)
+    access_summary = access_summary or get_tenant_access_summary(
+        user,
+        organization,
+        membership,
+    )
+
+    if remember:
+        refresh["remember"] = True
+        refresh.set_exp(lifetime=get_remember_me_refresh_lifetime())
+
+    refresh["email"] = user.email
+    refresh["organization_id"] = organization.organization_id
+    refresh["current_organization_id"] = organization.organization_id
+    refresh["membership_id"] = membership.pk
+    refresh["tenant_roles"] = access_summary["roles"]
+    refresh["tenant_permissions"] = access_summary["permissions"]
+    refresh["unit_scope"] = access_summary["unit_scope"]
+    refresh["audience_scope"] = access_summary["audience_scope"]
+
+    return {
+        "refresh": str(refresh),
+        "access": str(refresh.access_token),
+    }
+
+
+def create_tenant_login_challenge(user, organization, membership, *, remember=False):
+    challenge_id = secrets.token_urlsafe(24)
+    now = timezone.now()
+    payload = {
+        "challenge_id": challenge_id,
+        "user_id": user.user_id,
+        "email": user.email,
+        "organization_id": organization.organization_id,
+        "membership_id": membership.pk,
+        "remember": bool(remember),
+        "otp_purpose": _tenant_login_otp_purpose(challenge_id),
+        "created_at": now.isoformat(),
+        "expires_at": (now + get_tenant_login_challenge_ttl()).isoformat(),
+    }
+    cache.set(
+        _tenant_login_challenge_cache_key(challenge_id),
+        payload,
+        timeout=_tenant_login_challenge_seconds(),
+    )
+    return payload
+
+
+def validate_tenant_login_challenge(challenge_id):
+    if not challenge_id:
+        return None
+    payload = cache.get(_tenant_login_challenge_cache_key(challenge_id))
+    if not payload:
+        return None
+
+    expires_at = payload.get("expires_at")
+    if expires_at and timezone.now() >= datetime.fromisoformat(expires_at):
+        cache.delete(_tenant_login_challenge_cache_key(challenge_id))
+        return None
+    return payload
+
+
+def consume_tenant_login_challenge(challenge_id):
+    cache.delete(_tenant_login_challenge_cache_key(challenge_id))
+
+
+def complete_authenticated_login(
+    user,
+    request,
+    *,
+    remember=False,
+    activity_action="User logged in",
+    activity_log_type="login",
+    organization=None,
+    membership=None,
+    access_summary=None,
+):
+    """
+    Records a login session and returns JWT tokens for an already-authenticated user.
+    Reused by OTP login and public organization registration auto sign-in.
+    """
+
+    LoginSessions.objects.create(
+        user=user,
+        ip_address=request.META.get("REMOTE_ADDR"),
+        device_info=request.META.get("HTTP_USER_AGENT", "")[:255],
+        login_time=timezone.now().isoformat()
+    )
+
+    ActivityLogs.objects.create(
+        user=user,
+        action=activity_action,
+        log_type=activity_log_type,
+        timestamp=timezone.now().isoformat(),
+        ip_address=request.META.get("REMOTE_ADDR")
+    )
+
+    if user_has_platform_role(user):
+        log_platform_action(
+            actor_user=user,
+            action=activity_action,
+            action_category="auth",
+            target_entity_type="login_session",
+            result="success",
+            request=request,
+        )
+
+    tokens = (
+        build_tenant_token_pair(
+            user,
+            organization,
+            membership,
+            access_summary=access_summary,
+            remember=remember,
+        )
+        if organization is not None and membership is not None else
+        build_token_pair(user, remember=remember)
+    )
+
+    return {
+        "user": user,
+        "tokens": tokens,
     }
 
 
@@ -105,7 +411,7 @@ def verify_otp_and_login(email, code, request, remember=False):
     try:
         user = Users.objects.get(email=email)
     except Users.DoesNotExist:
-        return {"error": "User not found"}, 404
+        return {"error": GENERIC_LOGIN_OTP_ERROR}, 400
 
     # Get valid, unused, non-expired OTP
     otp = EmailOTPCodes.objects.filter(
@@ -116,45 +422,34 @@ def verify_otp_and_login(email, code, request, remember=False):
     ).first()
 
     if not otp:
-        return {"error": "OTP expired or not found"}, 400
+        return {"error": GENERIC_LOGIN_OTP_ERROR}, 400
 
     # Prevent brute-force attempts
     if otp.attempts >= otp.max_attempts:
-        return {"error": "Maximum OTP attempts exceeded"}, 400
+        return {"error": GENERIC_LOGIN_OTP_ERROR}, 400
 
     # Verify OTP code
     if not check_password(code, otp.code_hash):
         otp.attempts += 1
         otp.save()
-        return {
-            "error": f"Invalid OTP. {otp.max_attempts - otp.attempts} attempts remaining"
-        }, 400
+        return {"error": GENERIC_LOGIN_OTP_ERROR}, 400
 
     # Mark OTP as used
     otp.used = True
     otp.save()
 
-    # Create login session record
-    LoginSessions.objects.create(
-        user=user,
-        ip_address=request.META.get("REMOTE_ADDR"),
-        device_info=request.META.get("HTTP_USER_AGENT", "")[:255],
-        login_time=timezone.now().isoformat()
-    )
-
-    # Log login activity
-    ActivityLogs.objects.create(
-        user=user,
-        action="User logged in via OTP",
-        log_type="login",
-        timestamp=timezone.now().isoformat(),
-        ip_address=request.META.get("REMOTE_ADDR")
+    login_result = complete_authenticated_login(
+        user,
+        request,
+        remember=remember,
+        activity_action="User logged in via OTP",
+        activity_log_type="login",
     )
 
     return {
         "message": "Login successful",
-        "user": user,
-        "tokens": build_token_pair(user, remember=remember)
+        "user": login_result["user"],
+        "tokens": login_result["tokens"],
     }, 200
 
 
@@ -193,6 +488,363 @@ def resend_login_otp(email, request):
         ip_address=request.META.get("REMOTE_ADDR")
     )
 
+    return {"message": "OTP sent successfully"}, 200
+
+
+def _log_tenant_login_denied(
+    *,
+    organization,
+    request,
+    action,
+    reason,
+    actor_user=None,
+    metadata=None,
+):
+    log_tenant_action(
+        organization=organization,
+        actor_user=actor_user,
+        action=action,
+        action_category="auth",
+        target_entity_type="tenant_login",
+        target_entity_id=organization.organization_id,
+        target_display=organization.name,
+        result="denied",
+        reason=reason,
+        request=request,
+        metadata=metadata or {},
+    )
+
+
+def _resolve_tenant_login_membership(user, organization):
+    return OrganizationUsers.objects.filter(
+        user=user,
+        organization=organization,
+    ).select_related("organization", "unit").first()
+
+
+def _resolve_active_tenant_membership(user, organization):
+    return OrganizationUsers.objects.filter(
+        user=user,
+        organization=organization,
+        membership_status="active",
+        is_active=True,
+    ).select_related("organization", "unit").first()
+
+
+def _resolve_tenant_login_organization(user, subdomain=None):
+    if subdomain:
+        organization = Organizations.objects.filter(subdomain=subdomain).first()
+        return organization, None
+
+    memberships = list(
+        OrganizationUsers.objects.filter(user=user)
+        .select_related("organization", "unit")
+        .order_by("organization_id", "pk")
+    )
+    if not memberships:
+        return None, None
+    if len(memberships) > 1:
+        return None, "organization_selection_required"
+    return memberships[0].organization, memberships[0]
+
+
+def _is_membership_active(membership):
+    return membership.membership_status == "active" and bool(membership.is_active)
+
+
+def start_tenant_login(email, password, request, *, subdomain=None, remember=False):
+    normalized_email = (email or "").strip().lower()
+    normalized_subdomain = normalize_subdomain(subdomain)
+
+    try:
+        user = Users.objects.get(email=normalized_email)
+    except Users.DoesNotExist:
+        return {"error": "Invalid credentials"}, 400
+
+    organization, resolved_membership = _resolve_tenant_login_organization(
+        user,
+        normalized_subdomain or None,
+    )
+    if organization is None:
+        if normalized_subdomain:
+            return {"error": "Organization not found."}, 404
+        if resolved_membership == "organization_selection_required":
+            return {
+                "code": "organization_selection_required",
+                "message": "Organization context is required for this account.",
+            }, 400
+        if user_has_platform_role(user):
+            return {
+                "error": "Platform users cannot use tenant login without tenant membership."
+            }, 403
+        return {"error": "You do not belong to any organization."}, 403
+
+    membership = (
+        resolved_membership
+        if isinstance(resolved_membership, OrganizationUsers)
+        else _resolve_tenant_login_membership(user, organization)
+    )
+
+    if not check_password(password, user.password):
+        _log_tenant_login_denied(
+            organization=organization,
+            request=request,
+            action="Denied tenant login",
+            reason="Invalid password",
+            actor_user=user,
+            metadata={"email": normalized_email},
+        )
+        return {"error": "Invalid credentials"}, 400
+
+    if not user.is_active:
+        _log_tenant_login_denied(
+            organization=organization,
+            request=request,
+            action="Denied tenant login",
+            reason="User account is disabled",
+            actor_user=user,
+            metadata={"email": normalized_email},
+        )
+        return {"error": "User account is disabled."}, 403
+
+    if membership is None:
+        reason = (
+            "Platform users cannot use tenant login without tenant membership."
+            if user_has_platform_role(user) else
+            "You do not belong to this organization."
+        )
+        _log_tenant_login_denied(
+            organization=organization,
+            request=request,
+            action="Denied tenant login",
+            reason=reason,
+            actor_user=user,
+            metadata={"email": normalized_email},
+        )
+        return {"error": reason}, 403
+
+    if membership.membership_status != "active":
+        _log_tenant_login_denied(
+            organization=organization,
+            request=request,
+            action="Denied tenant login",
+            reason=f"Membership status '{membership.membership_status}' is not allowed.",
+            actor_user=user,
+            metadata={"membership_id": membership.pk},
+        )
+        return {
+            "error": f"Membership status '{membership.membership_status}' is not allowed."
+        }, 403
+
+    if not membership.is_active:
+        _log_tenant_login_denied(
+            organization=organization,
+            request=request,
+            action="Denied tenant login",
+            reason="Membership is inactive.",
+            actor_user=user,
+            metadata={"membership_id": membership.pk},
+        )
+        return {"error": "Membership is inactive."}, 403
+
+    challenge = create_tenant_login_challenge(
+        user,
+        organization,
+        membership,
+        remember=remember,
+    )
+    create_email_otp(user, challenge["otp_purpose"])
+
+    context = get_tenant_login_context(user, organization, membership)
+    log_tenant_action(
+        organization=organization,
+        actor_user=user,
+        action="Created tenant login challenge",
+        action_category="auth",
+        target_entity_type="tenant_login_challenge",
+        target_entity_id=challenge["challenge_id"],
+        target_display=organization.name,
+        result="success",
+        request=request,
+        metadata={
+            "membership_id": membership.pk,
+            "remember": bool(remember),
+        },
+    )
+
+    return {
+        "message": "OTP required",
+        "requires_otp": True,
+        "challenge_id": challenge["challenge_id"],
+        **context,
+    }, 200
+
+
+def verify_tenant_login_otp(challenge_id, code, request):
+    challenge = validate_tenant_login_challenge(challenge_id)
+    if not challenge:
+        return {"error": "Invalid or expired challenge."}, 400
+
+    user = Users.objects.filter(user_id=challenge["user_id"]).first()
+    organization = Organizations.objects.filter(
+        organization_id=challenge["organization_id"]
+    ).first()
+    membership = OrganizationUsers.objects.filter(
+        pk=challenge["membership_id"],
+        user_id=challenge["user_id"],
+        organization_id=challenge["organization_id"],
+    ).select_related("organization", "unit").first()
+
+    if not user or not organization or membership is None:
+        consume_tenant_login_challenge(challenge_id)
+        return {"error": "Tenant login context is no longer valid."}, 403
+
+    if not user.is_active or not _is_membership_active(membership):
+        _log_tenant_login_denied(
+            organization=organization,
+            request=request,
+            action="Denied tenant login",
+            reason="Tenant membership is no longer active.",
+            actor_user=user,
+            metadata={"membership_id": membership.pk},
+        )
+        consume_tenant_login_challenge(challenge_id)
+        return {"error": "Tenant membership is no longer active."}, 403
+
+    otp = EmailOTPCodes.objects.filter(
+        user=user,
+        purpose=challenge["otp_purpose"],
+        used=False,
+        expires_at__gt=timezone.now(),
+    ).first()
+    if not otp:
+        log_tenant_action(
+            organization=organization,
+            actor_user=user,
+            action="Failed tenant login OTP verification",
+            action_category="auth",
+            target_entity_type="tenant_login_challenge",
+            target_entity_id=challenge_id,
+            target_display=organization.name,
+            result="failed",
+            reason="OTP expired or not found",
+            request=request,
+            metadata={"membership_id": membership.pk},
+        )
+        return {"error": "OTP expired or not found"}, 400
+
+    if otp.attempts >= otp.max_attempts:
+        log_tenant_action(
+            organization=organization,
+            actor_user=user,
+            action="Failed tenant login OTP verification",
+            action_category="auth",
+            target_entity_type="tenant_login_challenge",
+            target_entity_id=challenge_id,
+            target_display=organization.name,
+            result="failed",
+            reason="Maximum OTP attempts exceeded",
+            request=request,
+            metadata={"membership_id": membership.pk},
+        )
+        return {"error": "Maximum OTP attempts exceeded"}, 400
+
+    if not check_password(code, otp.code_hash):
+        otp.attempts += 1
+        otp.save(update_fields=["attempts"])
+        log_tenant_action(
+            organization=organization,
+            actor_user=user,
+            action="Failed tenant login OTP verification",
+            action_category="auth",
+            target_entity_type="tenant_login_challenge",
+            target_entity_id=challenge_id,
+            target_display=organization.name,
+            result="failed",
+            reason="Invalid OTP",
+            request=request,
+            metadata={
+                "membership_id": membership.pk,
+                "attempts_remaining": max(otp.max_attempts - otp.attempts, 0),
+            },
+        )
+        return {
+            "error": f"Invalid OTP. {otp.max_attempts - otp.attempts} attempts remaining"
+        }, 400
+
+    otp.used = True
+    otp.save(update_fields=["used"])
+
+    access_summary = get_tenant_access_summary(user, organization, membership)
+    login_result = complete_authenticated_login(
+        user,
+        request,
+        remember=bool(challenge.get("remember")),
+        activity_action="User logged in via tenant OTP",
+        activity_log_type="login",
+        organization=organization,
+        membership=membership,
+        access_summary=access_summary,
+    )
+    consume_tenant_login_challenge(challenge_id)
+
+    context = get_tenant_login_context(user, organization, membership)
+    log_tenant_action(
+        organization=organization,
+        actor_user=user,
+        action="Verified tenant login OTP",
+        action_category="auth",
+        target_entity_type="tenant_login_challenge",
+        target_entity_id=challenge_id,
+        target_display=organization.name,
+        result="success",
+        request=request,
+        metadata={"membership_id": membership.pk},
+    )
+
+    return {
+        "message": "Login successful",
+        "tokens": login_result["tokens"],
+        **context,
+    }, 200
+
+
+def resend_tenant_login_otp(challenge_id, request):
+    challenge = validate_tenant_login_challenge(challenge_id)
+    if not challenge:
+        return {"error": "Invalid or expired challenge."}, 400
+
+    user = Users.objects.filter(user_id=challenge["user_id"]).first()
+    organization = Organizations.objects.filter(
+        organization_id=challenge["organization_id"]
+    ).first()
+    membership = OrganizationUsers.objects.filter(
+        pk=challenge["membership_id"],
+        user_id=challenge["user_id"],
+        organization_id=challenge["organization_id"],
+    ).first()
+
+    if not user or not organization or membership is None:
+        consume_tenant_login_challenge(challenge_id)
+        return {"error": "Tenant login context is no longer valid."}, 403
+
+    if not user.is_active or not _is_membership_active(membership):
+        consume_tenant_login_challenge(challenge_id)
+        return {"error": "Tenant membership is no longer active."}, 403
+
+    create_email_otp(user, challenge["otp_purpose"])
+    log_tenant_action(
+        organization=organization,
+        actor_user=user,
+        action="Resent tenant login OTP",
+        action_category="auth",
+        target_entity_type="tenant_login_challenge",
+        target_entity_id=challenge_id,
+        target_display=organization.name,
+        result="success",
+        request=request,
+        metadata={"membership_id": membership.pk},
+    )
     return {"message": "OTP sent successfully"}, 200
 
 
@@ -241,7 +893,7 @@ def request_password_reset(email):
         user = Users.objects.get(email=email)
     except Users.DoesNotExist:
         # Prevent user enumeration
-        return {"message": "If the email exists, a reset link will be sent."}
+        return {"message": GENERIC_PASSWORD_RESET_MESSAGE}
 
     # Encode user ID
     uidb64 = urlsafe_b64encode(force_bytes(user.pk)).decode("utf-8")
@@ -250,9 +902,9 @@ def request_password_reset(email):
     token = token_generator.make_token(user)
 
     # Build reset URL
-    reset_url = (
-        f"{settings.FRONTEND_URL}/reset-password"
-        f"?uid={uidb64}&token={token}"
+    reset_url = _build_frontend_reset_url(
+        uidb64=uidb64,
+        token=token,
     )
 
     context = {
@@ -261,6 +913,7 @@ def request_password_reset(email):
         "support_email": "support@synkup.app",
         "year": timezone.now().year,
     }
+    context.update(build_email_brand_context())
     html = render_to_string("emails/password_reset.html", context)
     text = (
         "We received a password reset request.\n\n"
@@ -270,7 +923,110 @@ def request_password_reset(email):
     )
     send_html_email("Reset your password", user.email, html, text)
 
-    return {"message": "If the email exists, a reset link will be sent."}
+    return {"message": GENERIC_PASSWORD_RESET_MESSAGE}
+
+
+def _send_tenant_password_reset_email(
+    email,
+    subdomain,
+    request,
+    *,
+    success_action,
+):
+    normalized_email = (email or "").strip().lower()
+    normalized_subdomain = normalize_subdomain(subdomain)
+
+    organization = Organizations.objects.filter(subdomain=normalized_subdomain).first()
+    if not organization:
+        return {"message": GENERIC_PASSWORD_RESET_MESSAGE}
+
+    try:
+        user = Users.objects.get(email=normalized_email)
+    except Users.DoesNotExist:
+        return {"message": GENERIC_PASSWORD_RESET_MESSAGE}
+
+    membership = _resolve_active_tenant_membership(user, organization)
+    if membership is None:
+        candidate_membership = _resolve_tenant_login_membership(user, organization)
+        if candidate_membership is not None:
+            _log_tenant_login_denied(
+                organization=organization,
+                request=request,
+                action="Denied tenant password reset request",
+                reason="Tenant membership is not active for password reset.",
+                actor_user=user,
+                metadata={"membership_id": candidate_membership.pk},
+            )
+        return {"message": GENERIC_PASSWORD_RESET_MESSAGE}
+
+    uidb64 = urlsafe_b64encode(force_bytes(user.pk)).decode("utf-8")
+    token = token_generator.make_token(user)
+    reset_url = _build_frontend_reset_url(
+        uidb64=uidb64,
+        token=token,
+        subdomain=organization.subdomain,
+    )
+
+    context = {
+        "reset_link": reset_url,
+        "expires_minutes": 15,
+        "support_email": "support@synkup.app",
+        "year": timezone.now().year,
+    }
+    context.update(build_email_brand_context())
+    html = render_to_string("emails/password_reset.html", context)
+    text = (
+        "We received a password reset request.\n\n"
+        f"Use this link within {context['expires_minutes']} minutes:\n"
+        f"{reset_url}\n\n"
+        "If you did not request this, you can ignore this email."
+    )
+    send_html_email("Reset your password", user.email, html, text)
+
+    log_tenant_action(
+        organization=organization,
+        actor_user=user,
+        action=success_action,
+        action_category="auth",
+        target_entity_type="password_reset",
+        target_entity_id=membership.pk,
+        target_display=organization.name,
+        result="success",
+        request=request,
+        metadata={"membership_id": membership.pk},
+    )
+
+    return {"message": GENERIC_PASSWORD_RESET_MESSAGE}
+
+
+def request_tenant_password_reset(email, subdomain, request):
+    """
+    Sends a tenant-scoped password reset email when the user has active
+    membership in the resolved organization. Returns a generic success
+    message regardless of whether the account could be resolved.
+    """
+
+    return _send_tenant_password_reset_email(
+        email,
+        subdomain,
+        request,
+        success_action="Requested tenant password reset",
+    )
+
+
+def resend_tenant_password_reset(email, subdomain, request):
+    """
+    Resends a tenant-scoped password reset email when the user still has
+    active membership in the resolved organization. Returns a generic
+    success message regardless of whether the account could be resolved.
+    """
+
+    return _send_tenant_password_reset_email(
+        email,
+        subdomain,
+        request,
+        success_action="Resent tenant password reset",
+    )
 
 
 # ============================================================
@@ -292,6 +1048,11 @@ def reset_password(uidb64, token, new_password, request):
     if not token_generator.check_token(user, token):
         return {"error": "Invalid or expired token"}, 400
 
+    try:
+        validate_password(new_password, user=user)
+    except DjangoValidationError as exc:
+        return {"error": list(exc.messages)}, 400
+
     # Set new password
     user.set_password(new_password)
     user.updated_at = timezone.now().isoformat()
@@ -304,6 +1065,85 @@ def reset_password(uidb64, token, new_password, request):
         log_type="security",
         timestamp=timezone.now().isoformat(),
         ip_address=request.META.get("REMOTE_ADDR")
+    )
+
+    return {"message": "Password reset successful"}, 200
+
+
+def reset_tenant_password(uidb64, token, new_password, subdomain, request):
+    """
+    Validates a tenant-scoped reset token, rechecks active membership in the
+    resolved organization, and updates the user's password.
+    """
+
+    organization = Organizations.objects.filter(
+        subdomain=normalize_subdomain(subdomain)
+    ).first()
+    if not organization:
+        return {"error": "Invalid tenant reset link"}, 400
+
+    try:
+        uid = force_str(urlsafe_b64decode(uidb64))
+        user = Users.objects.get(pk=uid)
+    except Exception:
+        return {"error": "Invalid tenant reset link"}, 400
+
+    membership = _resolve_active_tenant_membership(user, organization)
+    if membership is None:
+        candidate_membership = _resolve_tenant_login_membership(user, organization)
+        _log_tenant_login_denied(
+            organization=organization,
+            request=request,
+            action="Denied tenant password reset confirmation",
+            reason="Tenant membership is not active for password reset.",
+            actor_user=user,
+            metadata={"membership_id": getattr(candidate_membership, "pk", None)},
+        )
+        return {"error": "Tenant membership is not active."}, 403
+
+    if not token_generator.check_token(user, token):
+        log_tenant_action(
+            organization=organization,
+            actor_user=user,
+            action="Failed tenant password reset confirmation",
+            action_category="auth",
+            target_entity_type="password_reset",
+            target_entity_id=membership.pk,
+            target_display=organization.name,
+            result="failed",
+            reason="Invalid or expired tenant password reset token.",
+            request=request,
+            metadata={"membership_id": membership.pk},
+        )
+        return {"error": "Invalid or expired token"}, 400
+
+    try:
+        validate_password(new_password, user=user)
+    except DjangoValidationError as exc:
+        return {"error": list(exc.messages)}, 400
+
+    user.set_password(new_password)
+    user.updated_at = timezone.now().isoformat()
+    user.save(update_fields=["password", "updated_at"])
+
+    ActivityLogs.objects.create(
+        user=user,
+        action="User password changed via tenant reset link",
+        log_type="security",
+        timestamp=timezone.now().isoformat(),
+        ip_address=request.META.get("REMOTE_ADDR")
+    )
+    log_tenant_action(
+        organization=organization,
+        actor_user=user,
+        action="Completed tenant password reset",
+        action_category="auth",
+        target_entity_type="password_reset",
+        target_entity_id=membership.pk,
+        target_display=organization.name,
+        result="success",
+        request=request,
+        metadata={"membership_id": membership.pk},
     )
 
     return {"message": "Password reset successful"}, 200

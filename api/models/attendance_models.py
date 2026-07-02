@@ -1,4 +1,5 @@
 from django.db import models
+from django.core.exceptions import ValidationError
 
 
 # ============================================================
@@ -70,6 +71,28 @@ class AttendanceSession(models.Model):
 
     class Meta:
         db_table = 'attendance_sessions'
+
+    def clean(self):
+        super().clean()
+
+        if self.unit and self.unit.organization_id != self.organization_id:
+            raise ValidationError({
+                'unit': 'Unit must belong to the same organization.'
+            })
+
+        if self.audience and self.audience.organization_id != self.organization_id:
+            raise ValidationError({
+                'audience': 'Audience must belong to the same organization.'
+            })
+
+        if self.audience and self.unit and self.audience.unit_id != self.unit_id:
+            raise ValidationError({
+                'audience': 'Audience must belong to the selected unit.'
+            })
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        return super().save(*args, **kwargs)
 
 
 # ============================================================

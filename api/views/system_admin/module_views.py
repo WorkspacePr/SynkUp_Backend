@@ -17,6 +17,7 @@ from rest_framework.response import Response
 from api.models import Modules, OrganizationModules, Organizations
 from api.serializers import ModuleSerializer
 from api.permissions import IsSystemAdmin
+from api.services.platform_audit_service import log_platform_action
 
 from api.services.module_service import (
     list_modules,
@@ -100,6 +101,17 @@ class SystemAdminModuleViewSet(viewsets.ModelViewSet):
             log_type="module",
             timestamp=timezone.now().isoformat(),
         )
+        log_platform_action(
+            actor_user=request.user,
+            action="Created module from system admin",
+            action_category="module",
+            target_entity_type="module",
+            target_entity_id=module.module_id,
+            target_display=module.module_name,
+            result="success",
+            request=request,
+            after_data={"is_active": module.is_active},
+        )
 
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
@@ -111,6 +123,11 @@ class SystemAdminModuleViewSet(viewsets.ModelViewSet):
     def update(self, request, module_id=None, *args, **kwargs):
         partial = kwargs.pop('partial', False)
         module = self.get_object()
+        before_data = {
+            "module_name": module.module_name,
+            "description": module.description,
+            "is_active": module.is_active,
+        }
         serializer = self.get_serializer(module, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -122,6 +139,22 @@ class SystemAdminModuleViewSet(viewsets.ModelViewSet):
             action=f"Updated module '{module.module_name}' (id={module.module_id})",
             log_type="module",
             timestamp=timezone.now().isoformat(),
+        )
+        log_platform_action(
+            actor_user=request.user,
+            action="Updated module from system admin",
+            action_category="module",
+            target_entity_type="module",
+            target_entity_id=module.module_id,
+            target_display=module.module_name,
+            result="success",
+            request=request,
+            before_data=before_data,
+            after_data={
+                "module_name": module.module_name,
+                "description": module.description,
+                "is_active": module.is_active,
+            },
         )
 
         return Response(serializer.data)
@@ -141,6 +174,18 @@ class SystemAdminModuleViewSet(viewsets.ModelViewSet):
         ).count()
 
         if active_org_count > 0:
+            log_platform_action(
+                actor_user=request.user,
+                action="Failed to delete module from system admin",
+                action_category="module",
+                target_entity_type="module",
+                target_entity_id=module.module_id,
+                target_display=module.module_name,
+                result="failed",
+                reason="Module is still enabled for organizations",
+                request=request,
+                before_data={"organizations_affected": active_org_count},
+            )
             return Response(
                 {
                     "error": (
@@ -160,6 +205,17 @@ class SystemAdminModuleViewSet(viewsets.ModelViewSet):
             action=f"Deleted module '{module.module_name}' (id={module.module_id})",
             log_type="module",
             timestamp=timezone.now().isoformat(),
+        )
+        log_platform_action(
+            actor_user=request.user,
+            action="Deleted module from system admin",
+            action_category="module",
+            target_entity_type="module",
+            target_entity_id=module.module_id,
+            target_display=module.module_name,
+            result="success",
+            request=request,
+            before_data={"is_active": module.is_active},
         )
 
         module.delete()
@@ -183,12 +239,42 @@ class SystemAdminModuleViewSet(viewsets.ModelViewSet):
         reason = request.data.get('reason', '').strip()
 
         if not reason:
+            log_platform_action(
+                actor_user=request.user,
+                action="Failed to activate module from system admin",
+                action_category="module",
+                target_entity_type="module",
+                target_entity_id=module.module_id,
+                target_display=module.module_name,
+                result="failed",
+                reason="Missing reason",
+                request=request,
+            )
             return Response(
                 {"error": "A reason is required for this action"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        before_active = module.is_active
         result, status_code = activate_module(module, reason, request.user)
+        log_platform_action(
+            actor_user=request.user,
+            action=(
+                "Activated module from system admin"
+                if status_code == status.HTTP_200_OK
+                else "Failed to activate module from system admin"
+            ),
+            action_category="module",
+            target_entity_type="module",
+            target_entity_id=module.module_id,
+            target_display=module.module_name,
+            result="success" if status_code == status.HTTP_200_OK else "failed",
+            reason=None if status_code == status.HTTP_200_OK else result.get("error"),
+            request=request,
+            before_data={"is_active": before_active},
+            after_data={"is_active": module.is_active} if status_code == status.HTTP_200_OK else {},
+            metadata={"reason": reason},
+        )
         return Response(result, status=status_code)
 
     # --------------------------------------------------------
@@ -207,12 +293,42 @@ class SystemAdminModuleViewSet(viewsets.ModelViewSet):
         reason = request.data.get('reason', '').strip()
 
         if not reason:
+            log_platform_action(
+                actor_user=request.user,
+                action="Failed to deactivate module from system admin",
+                action_category="module",
+                target_entity_type="module",
+                target_entity_id=module.module_id,
+                target_display=module.module_name,
+                result="failed",
+                reason="Missing reason",
+                request=request,
+            )
             return Response(
                 {"error": "A reason is required for this action"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        before_active = module.is_active
         result, status_code = deactivate_module(module, reason, request.user)
+        log_platform_action(
+            actor_user=request.user,
+            action=(
+                "Deactivated module from system admin"
+                if status_code == status.HTTP_200_OK
+                else "Failed to deactivate module from system admin"
+            ),
+            action_category="module",
+            target_entity_type="module",
+            target_entity_id=module.module_id,
+            target_display=module.module_name,
+            result="success" if status_code == status.HTTP_200_OK else "failed",
+            reason=None if status_code == status.HTTP_200_OK else result.get("error"),
+            request=request,
+            before_data={"is_active": before_active},
+            after_data={"is_active": module.is_active} if status_code == status.HTTP_200_OK else {},
+            metadata={"reason": reason, "organizations_affected": result.get("organizations_affected")},
+        )
         return Response(result, status=status_code)
 
     # --------------------------------------------------------
@@ -230,12 +346,42 @@ class SystemAdminModuleViewSet(viewsets.ModelViewSet):
         reason = request.data.get('reason', '').strip()
 
         if not reason:
+            log_platform_action(
+                actor_user=request.user,
+                action="Failed to emergency suspend module from system admin",
+                action_category="module",
+                target_entity_type="module",
+                target_entity_id=module.module_id,
+                target_display=module.module_name,
+                result="failed",
+                reason="Missing reason",
+                request=request,
+            )
             return Response(
                 {"error": "A reason is required for emergency suspension"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        before_active = module.is_active
         result, status_code = emergency_suspend(module, reason, request.user)
+        log_platform_action(
+            actor_user=request.user,
+            action=(
+                "Emergency suspended module from system admin"
+                if status_code == status.HTTP_200_OK
+                else "Failed to emergency suspend module from system admin"
+            ),
+            action_category="module",
+            target_entity_type="module",
+            target_entity_id=module.module_id,
+            target_display=module.module_name,
+            result="success" if status_code == status.HTTP_200_OK else "failed",
+            reason=None if status_code == status.HTTP_200_OK else result.get("error"),
+            request=request,
+            before_data={"is_active": before_active},
+            after_data={"is_active": module.is_active} if status_code == status.HTTP_200_OK else {},
+            metadata={"reason": reason, "organizations_affected": result.get("organizations_affected")},
+        )
         return Response(result, status=status_code)
 
     # --------------------------------------------------------
@@ -258,12 +404,34 @@ class SystemAdminModuleViewSet(viewsets.ModelViewSet):
         reason = request.data.get('reason', '').strip()
 
         if not strategy:
+            log_platform_action(
+                actor_user=request.user,
+                action="Failed module rollout from system admin",
+                action_category="module",
+                target_entity_type="module",
+                target_entity_id=module.module_id,
+                target_display=module.module_name,
+                result="failed",
+                reason="Missing rollout strategy",
+                request=request,
+            )
             return Response(
                 {"error": "'strategy' is required"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         if not reason:
+            log_platform_action(
+                actor_user=request.user,
+                action="Failed module rollout from system admin",
+                action_category="module",
+                target_entity_type="module",
+                target_entity_id=module.module_id,
+                target_display=module.module_name,
+                result="failed",
+                reason="Missing reason",
+                request=request,
+            )
             return Response(
                 {"error": "A reason is required for rollout"},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -276,6 +444,29 @@ class SystemAdminModuleViewSet(viewsets.ModelViewSet):
             org_ids=org_ids,
             plan_names=plan_names,
             beta=beta,
+        )
+        log_platform_action(
+            actor_user=request.user,
+            action=(
+                "Rolled out module from system admin"
+                if status_code == status.HTTP_200_OK
+                else "Failed module rollout from system admin"
+            ),
+            action_category="module",
+            target_entity_type="module",
+            target_entity_id=module.module_id,
+            target_display=module.module_name,
+            result="success" if status_code == status.HTTP_200_OK else "failed",
+            reason=None if status_code == status.HTTP_200_OK else result.get("error"),
+            request=request,
+            metadata={
+                "reason": reason,
+                "strategy": strategy,
+                "org_ids": org_ids or [],
+                "plan_names": plan_names or [],
+                "beta": beta,
+                "organizations_enabled": result.get("organizations_enabled"),
+            },
         )
         return Response(result, status=status_code)
 

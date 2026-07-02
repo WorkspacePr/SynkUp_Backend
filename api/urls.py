@@ -30,12 +30,42 @@ router.register(
     SystemAdminModuleViewSet,
     basename='system-admin-modules'
 )
+
+# Subscription / Billing routes
+router.register(
+    r'organizations',
+    views.OrganizationViewSet,
+    basename='organizations'
+)
+router.register(
+    r'organization-subscriptions',
+    views.OrganizationSubscriptionViewSet,
+    basename='organization-subscriptions'
+)
+router.register(
+    r'billing',
+    views.BillingViewSet,
+    basename='billing'
+)
+router.register(
+    r'invitations',
+    views.InvitationViewSet,
+    basename='invitations'
+)
+
 urlpatterns = [
     # Authentication endpoints
     path('auth/register/', views.register_user, name='register'),
     path('auth/login/', views.login_user, name='login'),
     path('auth/login/verify-otp/', views.verify_login_otp, name='verify_login_otp'),
     path('auth/resend-otp/', views.resend_login_otp, name='resend_otp'),
+    path('auth/tenant/login/', views.tenant_login_user, name='tenant_login'),
+    path('auth/tenant/login/verify-otp/', views.verify_tenant_login_user_otp, name='tenant_verify_login_otp'),
+    path('auth/tenant/login/resend-otp/', views.resend_tenant_login_user_otp, name='tenant_resend_otp'),
+    path('auth/tenant/find-organization/', views.TenantDiscoveryView.as_view(), name='tenant-find-organization'),
+    path('auth/tenant/password-reset/request/', views.request_tenant_password_reset_view, name='tenant-password-reset-request'),
+    path('auth/tenant/password-reset/resend/', views.resend_tenant_password_reset_view, name='tenant-password-reset-resend'),
+    path('auth/tenant/password-reset/confirm/', views.reset_tenant_password_view, name='tenant-password-reset-confirm'),
     path('auth/logout/', views.logout_user, name='logout'),
     path('auth/profile/', views.profile, name='profile'),
     path('auth/token/refresh/', views.RememberMeTokenRefreshView.as_view(), name='token_refresh'),
@@ -46,6 +76,152 @@ urlpatterns = [
 
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema')),
+    path(
+        'reference-data/',
+        views.ReferenceDataListView.as_view(),
+        name='reference-data-list'
+    ),
+    path(
+        'reference-data/<str:category_code>/',
+        views.ReferenceDataCategoryDetailView.as_view(),
+        name='reference-data-category-detail'
+    ),
+
+    path(
+        'subscriptions/access/<int:organization_id>/',
+        views.OrganizationAccessView.as_view(),
+        name='org-access'
+    ),
+    path(
+        'subscriptions/current/<int:organization_id>/',
+        views.CurrentOrganizationSubscriptionView.as_view(),
+        name='current-subscription'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/',
+        views.OrganizationOnboardingDetailView.as_view(),
+        name='organization-onboarding'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/profile/',
+        views.OrganizationOnboardingProfileView.as_view(),
+        name='organization-onboarding-profile'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/review/',
+        views.OrganizationOnboardingReviewView.as_view(),
+        name='organization-onboarding-review'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/units/',
+        views.OrganizationOnboardingUnitListCreateView.as_view(),
+        name='organization-onboarding-units'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/units/<int:unit_id>/',
+        views.OrganizationOnboardingUnitDetailView.as_view(),
+        name='organization-onboarding-unit-detail'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/admin-invites/',
+        views.OrganizationOnboardingAdminInviteListCreateView.as_view(),
+        name='organization-onboarding-admin-invites'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/admin-invite-roles/',
+        views.OrganizationOnboardingAdminInviteRoleListView.as_view(),
+        name='organization-onboarding-admin-invite-roles'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/admin-invites/<int:invite_id>/',
+        views.OrganizationOnboardingAdminInviteDetailView.as_view(),
+        name='organization-onboarding-admin-invite-detail'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/admin-invites/skip/',
+        views.OrganizationOnboardingAdminInviteSkipView.as_view(),
+        name='organization-onboarding-admin-invites-skip'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/audiences/',
+        views.OrganizationOnboardingAudienceListCreateView.as_view(),
+        name='organization-onboarding-audiences'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/audiences/<int:audience_id>/',
+        views.OrganizationOnboardingAudienceDetailView.as_view(),
+        name='organization-onboarding-audience-detail'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/audiences/<int:audience_id>/members/',
+        views.OrganizationOnboardingAudienceMembersView.as_view(),
+        name='organization-onboarding-audience-members'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/audiences/<int:audience_id>/members/import/',
+        views.OrganizationOnboardingAudienceMembersImportView.as_view(),
+        name='organization-onboarding-audience-members-import'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/steps/<str:step_key>/activate/',
+        views.OrganizationOnboardingActivateStepView.as_view(),
+        name='organization-onboarding-step-activate'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/steps/<str:step_key>/complete/',
+        views.OrganizationOnboardingCompleteStepView.as_view(),
+        name='organization-onboarding-step-complete'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/steps/<str:step_key>/skip/',
+        views.OrganizationOnboardingSkipStepView.as_view(),
+        name='organization-onboarding-step-skip'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/launch-checklist/',
+        views.OrganizationOnboardingLaunchChecklistView.as_view(),
+        name='organization-onboarding-launch-checklist'
+    ),
+    path(
+        'organizations/<int:organization_id>/onboarding/launch/',
+        views.OrganizationOnboardingLaunchView.as_view(),
+        name='organization-onboarding-launch'
+    ),
+    path(
+        'onboarding/registration/check-subdomain/',
+        views.RegistrationSubdomainAvailabilityView.as_view(),
+        name='registration-check-subdomain'
+    ),
+    path(
+        'onboarding/registration/send-verification/',
+        views.RegistrationVerificationSendView.as_view(),
+        name='registration-send-verification'
+    ),
+    path(
+        'onboarding/registration/resend-verification/',
+        views.RegistrationVerificationResendView.as_view(),
+        name='registration-resend-verification'
+    ),
+    path(
+        'onboarding/registration/verify-code/',
+        views.RegistrationVerificationCodeView.as_view(),
+        name='registration-verify-code'
+    ),
+    path(
+        'onboarding/registration/create-organization/',
+        views.RegistrationCreateOrganizationView.as_view(),
+        name='registration-create-organization'
+    ),
+    path(
+        'organizations/<int:organization_id>/audit-logs/',
+        views.TenantAuditLogListView.as_view(),
+        name='tenant-audit-logs'
+    ),
+    path(
+        'system-admin/audit-logs/',
+        views.PlatformAuditLogListView.as_view(),
+        name='platform-audit-logs'
+    ),
 
     # Include router URLs
     path('', include(router.urls)),

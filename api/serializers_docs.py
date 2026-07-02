@@ -58,6 +58,128 @@ class SimpleMessageResponse(serializers.Serializer):
     message = serializers.CharField()
 
 
+class TenantOrganizationHintRequest(serializers.Serializer):
+    subdomain = serializers.CharField()
+
+
+class TenantLoginRequest(serializers.Serializer):
+    organization_hint = TenantOrganizationHintRequest(required=False)
+    email = serializers.EmailField()
+    password = serializers.CharField()
+    remember = serializers.BooleanField(required=False, default=False)
+
+
+class TenantUserSummary(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    email = serializers.EmailField()
+    first_name = serializers.CharField(allow_null=True)
+    last_name = serializers.CharField(allow_null=True)
+
+
+class TenantOrganizationSummary(serializers.Serializer):
+    organization_id = serializers.IntegerField()
+    name = serializers.CharField()
+    subdomain = serializers.CharField()
+    status = serializers.CharField()
+
+
+class TenantMembershipSummary(serializers.Serializer):
+    membership_id = serializers.IntegerField()
+    membership_status = serializers.CharField()
+    membership_type = serializers.CharField()
+    is_primary_admin = serializers.BooleanField()
+    unit_id = serializers.IntegerField(allow_null=True)
+
+
+class TenantAccessSummary(serializers.Serializer):
+    roles = serializers.ListField(child=serializers.CharField())
+    permissions = serializers.ListField(child=serializers.CharField())
+    unit_scope = serializers.ListField(child=serializers.IntegerField())
+    audience_scope = serializers.ListField(child=serializers.IntegerField())
+    has_org_wide_role = serializers.BooleanField()
+
+
+class TenantOnboardingSummary(serializers.Serializer):
+    status = serializers.CharField(allow_null=True)
+    current_step = serializers.CharField(allow_null=True)
+    launched = serializers.BooleanField()
+
+
+class TenantLoginStep1Response(serializers.Serializer):
+    message = serializers.CharField()
+    requires_otp = serializers.BooleanField()
+    challenge_id = serializers.CharField()
+    user = TenantUserSummary()
+    organization = TenantOrganizationSummary()
+    membership = TenantMembershipSummary()
+    access = TenantAccessSummary()
+    onboarding = TenantOnboardingSummary()
+    redirect_target = serializers.CharField()
+
+
+class TenantLoginVerifyRequest(serializers.Serializer):
+    challenge_id = serializers.CharField()
+    code = serializers.CharField(max_length=6)
+
+
+class TenantLoginVerifyResponse(serializers.Serializer):
+    message = serializers.CharField()
+    tokens = TokenPair()
+    user = TenantUserSummary()
+    organization = TenantOrganizationSummary()
+    membership = TenantMembershipSummary()
+    access = TenantAccessSummary()
+    onboarding = TenantOnboardingSummary()
+    redirect_target = serializers.CharField()
+
+
+class TenantLoginResendRequest(serializers.Serializer):
+    challenge_id = serializers.CharField()
+
+
+class TenantPasswordResetRequest(serializers.Serializer):
+    organization_hint = TenantOrganizationHintRequest()
+    email = serializers.EmailField()
+
+
+class TenantPasswordResetResendRequest(serializers.Serializer):
+    organization_hint = TenantOrganizationHintRequest()
+    email = serializers.EmailField()
+
+
+class TenantPasswordResetConfirmRequest(serializers.Serializer):
+    organization_hint = TenantOrganizationHintRequest()
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(min_length=8)
+
+
+class TenantDiscoveryRequest(serializers.Serializer):
+    subdomain = serializers.CharField()
+
+
+class TenantDiscoveryOrganizationResponse(serializers.Serializer):
+    organization_id = serializers.IntegerField()
+    name = serializers.CharField()
+    subdomain = serializers.CharField()
+    domain = serializers.CharField()
+    logo = serializers.CharField(allow_null=True)
+    status = serializers.CharField()
+
+
+class TenantDiscoveryAuthenticationResponse(serializers.Serializer):
+    email_password = serializers.BooleanField()
+    google_sso = serializers.BooleanField()
+    microsoft_sso = serializers.BooleanField()
+
+
+class TenantDiscoveryResponse(serializers.Serializer):
+    success = serializers.BooleanField()
+    organization = TenantDiscoveryOrganizationResponse()
+    authentication = TenantDiscoveryAuthenticationResponse()
+    next_step = serializers.CharField()
+
+
 class PasswordResetEmailRequest(serializers.Serializer):
     email = serializers.EmailField()
 
