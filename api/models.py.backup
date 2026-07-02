@@ -72,7 +72,7 @@ class Organizations(models.Model):
 class OrganizationUsers(models.Model):
     organization = models.ForeignKey(Organizations, on_delete=models.CASCADE)
     user = models.ForeignKey(Users, on_delete=models.CASCADE)
-    role_in_org = models.CharField(max_length=255, blank=True, null=True)
+    legacy_membership_type = models.CharField(max_length=255, blank=True, null=True)
     
     class Meta:
         db_table = 'organization_users'
