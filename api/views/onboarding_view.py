@@ -250,7 +250,7 @@ class OrganizationOnboardingReviewView(StandardizedErrorAPIView):
             "admin_invites_skipped": review_data["admin_invites_skipped"],
             "blocking_issues": review_data["blocking_issues"],
             "can_launch": review_data["can_launch"],
-        })
+        }, context={"request": request})
         return Response(serializer.data)
 
 
