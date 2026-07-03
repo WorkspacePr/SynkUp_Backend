@@ -1,4 +1,5 @@
 import re
+from urllib.parse import urljoin
 
 from django.conf import settings
 
@@ -62,7 +63,15 @@ def find_organization(subdomain):
 
 def build_discovery_response(organization):
     tenant_domain_suffix = getattr(settings, "TENANT_APP_DOMAIN", "synkup.app")
-    logo_url = organization.logo.url if getattr(organization, "logo", None) else None
+    logo_url = None
+    if getattr(organization, "logo", None):
+        relative_logo_url = organization.logo.url
+        public_base_url = getattr(settings, "BACKEND_PUBLIC_BASE_URL", "").strip()
+        logo_url = (
+            urljoin(f"{public_base_url.rstrip('/')}/", relative_logo_url.lstrip("/"))
+            if public_base_url else
+            relative_logo_url
+        )
 
     return {
         "success": True,
