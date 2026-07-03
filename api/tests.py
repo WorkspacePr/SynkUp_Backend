@@ -6894,6 +6894,18 @@ class TenantDiscoveryFlowTests(APITestCase):
         self.assertNotIn("modules", response.data)
         self.assertEqual(subscription.status, "active")
 
+    def test_logo_uses_absolute_backend_url(self):
+        self.organization.logo = "organization_logos/test-logo.jpg"
+        self.organization.save(update_fields=["logo", "updated_at"])
+
+        response = self._discover("biu")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["organization"]["logo"],
+            "https://synkup-backend.onrender.com/media/organization_logos/test-logo.jpg",
+        )
+
     def test_endpoint_is_allow_any(self):
         self.assertEqual(TenantDiscoveryView.permission_classes, [AllowAny])
 
