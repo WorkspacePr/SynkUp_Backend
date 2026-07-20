@@ -47,7 +47,7 @@ from api.services.auth_service import (
     send_login_otp,
     verify_otp_and_login,
     resend_login_otp as resend_login_otp_service,
-    logout_user_session,
+    logout_user_session_with_refresh,
     request_password_reset as request_password_reset_service,
     request_tenant_password_reset,
     resend_tenant_password_reset,
@@ -252,7 +252,12 @@ def logout_user(request):
     Logs out the authenticated user.
     """
 
-    result = logout_user_session(request.user, request)
+    refresh_token = request.data.get("refresh")
+    result = logout_user_session_with_refresh(
+        request.user,
+        request,
+        refresh_token=refresh_token,
+    )
 
     return Response(result)
 

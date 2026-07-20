@@ -25,7 +25,7 @@ from api.services.reference_data_service import seed_default_reference_data
 
 
 ADMIN_EMAILS = [
-    "brasenekhator@gmail.com",
+    # "brasenekhator@gmail.com",
     "tamaratarealegbe@gmail.com",
     "emmandurue@gmail.com",
     "favour.osunbor12469@gmail.com",

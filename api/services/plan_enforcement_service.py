@@ -181,7 +181,7 @@ def get_usage_counts(organization):
         ).count(),
         "active_units": Unit.objects.filter(
             organization=organization,
-            status="active",
+            is_archived=False,
         ).count(),
     }
 

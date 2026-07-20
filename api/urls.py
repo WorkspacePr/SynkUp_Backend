@@ -48,6 +48,11 @@ router.register(
     basename='billing'
 )
 router.register(
+    r'units',
+    views.UnitViewSet,
+    basename='units'
+)
+router.register(
     r'invitations',
     views.InvitationViewSet,
     basename='invitations'
