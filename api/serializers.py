@@ -11,7 +11,7 @@ from .models import (AttendanceSession, UserProfile, Users, Organizations,
                      LoginSessions, SupportTickets, TwoFactorAuth, PasswordResetRequests,
                      SystemHealth, SystemConfigurations, Settings, OrganizationConfigurations,
                      OrganizationUsers, OrganizationUserIdentifier, OrganizationSubscription, AudienceMember,
-                     OrganizationRole, OrganizationOnboarding,
+                     OrganizationRole, OrganizationOnboarding, OrganizationUserRole,
                      OrganizationOnboardingStep, TenantAuditLog, PlatformAuditLog,
                      ReferenceCategory, ReferenceItem)
 from django.contrib.auth import authenticate
@@ -529,6 +529,439 @@ class UnitSerializer(serializers.ModelSerializer):
         model = Unit
         fields = '__all__'
         read_only_fields = ('organization',)
+
+
+class UnitAdminSummarySerializer(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    membership_id = serializers.IntegerField(allow_null=True)
+    email = serializers.EmailField()
+    username = serializers.CharField(allow_blank=True, allow_null=True)
+    first_name = serializers.CharField(allow_blank=True, allow_null=True)
+    last_name = serializers.CharField(allow_blank=True, allow_null=True)
+    display_name = serializers.CharField()
+    membership_status = serializers.CharField(allow_blank=True, allow_null=True)
+    user_status = serializers.CharField()
+    unit_id = serializers.IntegerField(allow_null=True)
+    role_assignment_id = serializers.IntegerField()
+    is_primary_contact = serializers.BooleanField(default=False)
+
+
+class UnitAdminCandidateSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    name = serializers.CharField()
+    email = serializers.EmailField()
+    role = serializers.CharField(allow_null=True)
+    eligible_roles = serializers.ListField(child=serializers.CharField())
+    status = serializers.CharField()
+    assigned_unit_id = serializers.IntegerField(allow_null=True)
+    current_scope = serializers.JSONField()
+    is_primary_admin = serializers.BooleanField()
+
+
+class UnitAudienceListItemSerializer(serializers.ModelSerializer):
+    audience_type_label = serializers.CharField(source='get_audience_type_display', read_only=True)
+    total_members = serializers.SerializerMethodField()
+    assigned_admin_count = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = OrganizationAudience
+        fields = [
+            'audience_id',
+            'name',
+            'audience_type',
+            'audience_type_label',
+            'description',
+            'expected_member_count',
+            'total_members',
+            'assigned_admin_count',
+            'status',
+            'is_active',
+            'is_archived',
+            'created_at',
+            'updated_at',
+        ]
+
+    def get_total_members(self, obj):
+        return getattr(obj, 'total_members', None) or AudienceMember.objects.filter(
+            audience=obj,
+            is_active=True,
+        ).count()
+
+    def get_assigned_admin_count(self, obj):
+        return OrganizationUserRole.objects.filter(
+            organization=obj.organization,
+            audience=obj,
+            role__name='Audience Admin',
+        ).count()
+
+    def get_status(self, obj):
+        if obj.is_archived:
+            return 'archived'
+        return 'active' if obj.is_active else 'inactive'
+
+
+class UnitUserListItemSerializer(serializers.ModelSerializer):
+    user_id = serializers.IntegerField(source='user.user_id', read_only=True)
+    email = serializers.EmailField(source='user.email', read_only=True)
+    username = serializers.CharField(source='user.username', read_only=True)
+    first_name = serializers.CharField(source='user.first_name', read_only=True)
+    last_name = serializers.CharField(source='user.last_name', read_only=True)
+    display_name = serializers.SerializerMethodField()
+    identifier_value = serializers.SerializerMethodField()
+    roles = serializers.SerializerMethodField()
+    unit_name = serializers.CharField(source='unit.name', read_only=True)
+
+    class Meta:
+        model = OrganizationUsers
+        fields = [
+            'user_id',
+            'email',
+            'username',
+            'first_name',
+            'last_name',
+            'display_name',
+            'membership_status',
+            'membership_type',
+            'is_active',
+            'joined_at',
+            'identifier_value',
+            'roles',
+            'unit_name',
+        ]
+
+    def get_display_name(self, obj):
+        full_name = " ".join(filter(None, [obj.user.first_name, obj.user.last_name])).strip()
+        return full_name or obj.user.username or obj.user.email
+
+    def get_identifier_value(self, obj):
+        identifier = OrganizationUserIdentifier.objects.filter(
+            organization=obj.organization,
+            user=obj.user,
+            is_active=True,
+        ).order_by('-is_primary', 'id').first()
+        return getattr(identifier, 'identifier_value', None)
+
+    def get_roles(self, obj):
+        assignments = OrganizationUserRole.objects.filter(
+            organization=obj.organization,
+            user=obj.user,
+        ).select_related('role', 'unit', 'audience')
+        roles = []
+        for assignment in assignments:
+            roles.append({
+                'name': assignment.role.name,
+                'unit_id': assignment.unit_id,
+                'audience_id': assignment.audience_id,
+            })
+        return roles
+
+
+class UnitListItemSerializer(serializers.ModelSerializer):
+    organization_name = serializers.CharField(source='organization.name', read_only=True)
+    lifecycle_status = serializers.CharField(source='status', read_only=True)
+    total_users = serializers.IntegerField(read_only=True)
+    total_audiences = serializers.IntegerField(read_only=True)
+    active_sessions = serializers.IntegerField(read_only=True)
+    critical_alerts_count = serializers.IntegerField(read_only=True)
+    assigned_admin_summary = serializers.SerializerMethodField()
+    health_state = serializers.CharField(read_only=True)
+    available_actions = serializers.JSONField(read_only=True)
+
+    class Meta:
+        model = Unit
+        fields = [
+            'unit_id',
+            'name',
+            'short_code',
+            'status',
+            'lifecycle_status',
+            'organization_name',
+            'location',
+            'city',
+            'state_region',
+            'country',
+            'type',
+            'created_at',
+            'assigned_admin_summary',
+            'total_users',
+            'total_audiences',
+            'active_sessions',
+            'critical_alerts_count',
+            'health_state',
+            'available_actions',
+        ]
+
+    def get_assigned_admin_summary(self, obj):
+        admins = getattr(obj, '_assigned_admins_summary', None)
+        if admins is not None:
+            return admins
+        return []
+
+
+class UnitDetailSerializer(serializers.ModelSerializer):
+    organization_name = serializers.CharField(source='organization.name', read_only=True)
+    lifecycle_status = serializers.CharField(source='status', read_only=True)
+    total_users = serializers.IntegerField(read_only=True)
+    total_audiences = serializers.IntegerField(read_only=True)
+    active_sessions = serializers.IntegerField(read_only=True)
+    critical_alerts_count = serializers.IntegerField(read_only=True)
+    health_state = serializers.CharField(read_only=True)
+    warnings = serializers.JSONField(read_only=True)
+    restrictions = serializers.JSONField(read_only=True)
+    assigned_admins = serializers.JSONField(read_only=True)
+    action_availability = serializers.JSONField(read_only=True)
+    audience_preview = serializers.JSONField(read_only=True)
+    links = serializers.JSONField(read_only=True)
+    plan_usage = serializers.JSONField(read_only=True)
+
+    class Meta:
+        model = Unit
+        fields = [
+            'unit_id',
+            'name',
+            'short_code',
+            'status',
+            'lifecycle_status',
+            'type',
+            'description',
+            'location',
+            'city',
+            'state_region',
+            'country',
+            'organization_name',
+            'is_active',
+            'is_archived',
+            'created_at',
+            'updated_at',
+            'archived_at',
+            'archive_reason',
+            'total_users',
+            'total_audiences',
+            'active_sessions',
+            'critical_alerts_count',
+            'health_state',
+            'warnings',
+            'restrictions',
+            'assigned_admins',
+            'action_availability',
+            'audience_preview',
+            'links',
+            'plan_usage',
+        ]
+
+
+class UnitCreateUpdateSerializer(serializers.ModelSerializer):
+    assigned_admin_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        allow_empty=True,
+        write_only=True,
+    )
+    last_updated_at = serializers.DateTimeField(required=False, write_only=True)
+
+    class Meta:
+        model = Unit
+        fields = [
+            'unit_id',
+            'name',
+            'short_code',
+            'type',
+            'description',
+            'location',
+            'city',
+            'state_region',
+            'country',
+            'status',
+            'assigned_admin_ids',
+            'last_updated_at',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ('unit_id', 'created_at', 'updated_at')
+
+    def validate_name(self, value):
+        value = (value or '').strip()
+        if not value:
+            raise serializers.ValidationError('Unit name is required.')
+        return value
+
+    def validate_short_code(self, value):
+        value = (value or '').strip().upper()
+        if not value:
+            return None
+        if len(value) > 50:
+            raise serializers.ValidationError('Short code must be 50 characters or fewer.')
+        return value
+
+    def validate_type(self, value):
+        if value in (None, ''):
+            return value
+        return _validate_reference_serializer_value(
+            'unit_type',
+            value,
+            'Unit type',
+            allow_blank=True,
+        )
+
+    def validate_status(self, value):
+        value = (value or 'active').strip().lower()
+        if value not in {'draft', 'active', 'archived'}:
+            raise serializers.ValidationError('Status must be draft, active, or archived.')
+        return value
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        organization = self.context.get('organization')
+        instance = getattr(self, 'instance', None)
+        if organization is None:
+            raise serializers.ValidationError({'organization': 'Organization context is required.'})
+
+        name = attrs.get('name', getattr(instance, 'name', None))
+        if name:
+            queryset = Unit.objects.filter(
+                organization=organization,
+                name__iexact=name.strip(),
+            )
+            if instance is not None:
+                queryset = queryset.exclude(unit_id=instance.unit_id)
+            if queryset.exists():
+                raise serializers.ValidationError({'name': 'A unit with this name already exists in the organization.'})
+
+        short_code = attrs.get('short_code', getattr(instance, 'short_code', None))
+        if short_code:
+            code_queryset = Unit.objects.filter(
+                organization=organization,
+                short_code__iexact=short_code,
+            )
+            if instance is not None:
+                code_queryset = code_queryset.exclude(unit_id=instance.unit_id)
+            if code_queryset.exists():
+                raise serializers.ValidationError({'short_code': 'A unit with this short code already exists in the organization.'})
+
+        assigned_admin_ids = attrs.get('assigned_admin_ids')
+        if assigned_admin_ids is not None:
+            memberships = OrganizationUsers.objects.filter(
+                organization=organization,
+                user_id__in=set(assigned_admin_ids),
+                membership_status='active',
+                is_active=True,
+            )
+            if memberships.count() != len(set(assigned_admin_ids)):
+                raise serializers.ValidationError({
+                    'assigned_admin_ids': 'Assigned admins must be active organization users in the same organization.'
+                })
+
+        target_status = attrs.get('status', getattr(instance, 'status', 'active'))
+        existing_admin_count = 0
+        if instance is not None:
+            existing_admin_count = OrganizationUserRole.objects.filter(
+                organization=organization,
+                unit=instance,
+                role__name='Unit Admin',
+            ).count()
+        incoming_admin_count = existing_admin_count if assigned_admin_ids is None else len(set(assigned_admin_ids))
+        if target_status == 'active' and incoming_admin_count < 1:
+            raise serializers.ValidationError({
+                'assigned_admin_ids': 'At least one unit admin is required before an active unit can be saved.'
+            })
+
+        last_updated_at = attrs.pop('last_updated_at', None)
+        if instance is not None and last_updated_at is not None and instance.updated_at != last_updated_at:
+            raise serializers.ValidationError({
+                'last_updated_at': 'This unit has changed since you last loaded it. Refresh and try again.'
+            })
+
+        return attrs
+
+
+class UnitArchiveSerializer(serializers.Serializer):
+    reason = serializers.CharField()
+    confirm = serializers.BooleanField()
+    last_updated_at = serializers.DateTimeField(required=False)
+
+    def validate_reason(self, value):
+        value = (value or '').strip()
+        if len(value) < 10:
+            raise serializers.ValidationError('Archive reason must be at least 10 characters.')
+        return value
+
+    def validate_confirm(self, value):
+        if value is not True:
+            raise serializers.ValidationError('You must explicitly confirm this archive action.')
+        return value
+
+
+class UnitRestoreSerializer(serializers.Serializer):
+    confirm = serializers.BooleanField()
+    last_updated_at = serializers.DateTimeField(required=False)
+
+    def validate_confirm(self, value):
+        if value is not True:
+            raise serializers.ValidationError('You must explicitly confirm this restore action.')
+        return value
+
+
+class UnitDeleteSerializer(serializers.Serializer):
+    confirm = serializers.BooleanField()
+    reason = serializers.CharField(required=False, allow_blank=True)
+    last_updated_at = serializers.DateTimeField(required=False)
+
+    def validate_confirm(self, value):
+        if value is not True:
+            raise serializers.ValidationError('You must explicitly confirm this delete action.')
+        return value
+
+
+class UnitAdminAssignmentSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField(min_value=1)
+
+
+class UnitAdminBulkSerializer(serializers.Serializer):
+    user_ids = serializers.ListField(child=serializers.IntegerField(min_value=1))
+
+    def validate_user_ids(self, value):
+        deduped = list(dict.fromkeys(value))
+        if not deduped:
+            raise serializers.ValidationError('Provide at least one user.')
+        if len(deduped) > 100:
+            raise serializers.ValidationError('Maximum batch size is 100 users.')
+        return deduped
+
+
+class UnitBulkUserAssignSerializer(serializers.Serializer):
+    unit_id = serializers.IntegerField(min_value=1)
+    user_ids = serializers.ListField(child=serializers.IntegerField(min_value=1))
+
+    def validate_user_ids(self, value):
+        deduped = list(dict.fromkeys(value))
+        if not deduped:
+            raise serializers.ValidationError('Provide at least one user.')
+        if len(deduped) > 100:
+            raise serializers.ValidationError('Maximum batch size is 100 users.')
+        return deduped
+
+
+class UnitBulkUserMoveSerializer(serializers.Serializer):
+    from_unit_id = serializers.IntegerField(min_value=1)
+    to_unit_id = serializers.IntegerField(min_value=1)
+    user_ids = serializers.ListField(child=serializers.IntegerField(min_value=1))
+    remove_from_source_audiences = serializers.BooleanField(default=True)
+    reason = serializers.CharField(required=False, allow_blank=True)
+
+    def validate_user_ids(self, value):
+        deduped = list(dict.fromkeys(value))
+        if not deduped:
+            raise serializers.ValidationError('Provide at least one user.')
+        if len(deduped) > 100:
+            raise serializers.ValidationError('Maximum batch size is 100 users.')
+        return deduped
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if attrs['from_unit_id'] == attrs['to_unit_id']:
+            raise serializers.ValidationError({'to_unit_id': 'Destination unit must be different from source unit.'})
+        return attrs
 
 
 class OnboardingUnitSetupSerializer(serializers.ModelSerializer):

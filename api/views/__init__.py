@@ -34,6 +34,7 @@ from .organization_view import (
     OrganizationViewSet,
 )
 from .organization_module_view import OrganizationModuleViewSet
+from .unit_view import UnitViewSet
 
 # Module views
 from .module_view import ModuleViewSet
@@ -148,6 +149,7 @@ __all__ = [
     # Organizations
     'OrganizationViewSet',
     'OrganizationModuleViewSet',
+    'UnitViewSet',
     
     # Modules
     'ModuleViewSet',

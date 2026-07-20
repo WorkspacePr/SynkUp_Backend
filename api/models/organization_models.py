@@ -84,6 +84,7 @@ class Unit(models.Model):
     """
 
     STATUS_CHOICES = [
+        ('draft', 'Draft'),
         ('active', 'Active'),
         ('archived', 'Archived'),
     ]
@@ -98,6 +99,7 @@ class Unit(models.Model):
     )
 
     name = models.CharField(max_length=255)
+    short_code = models.CharField(max_length=50, blank=True, null=True)
     type = models.CharField(max_length=100, blank=True, null=True)
     description = models.TextField(blank=True, null=True)
     location = models.TextField(blank=True, null=True)
@@ -120,6 +122,15 @@ class Unit(models.Model):
         blank=True,
         related_name='updated_units'
     )
+    archived_by = models.ForeignKey(
+        'Users',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='archived_units'
+    )
+    archived_at = models.DateTimeField(null=True, blank=True)
+    archive_reason = models.TextField(blank=True, null=True)
 
     status = models.CharField(
         max_length=20,
@@ -143,14 +154,34 @@ class Unit(models.Model):
             raise ValidationError({'name': 'Unit name is required.'})
         self.name = normalized_name
 
+        normalized_short_code = (self.short_code or '').strip().upper()
+        self.short_code = normalized_short_code or None
+
+        if self.organization_id and self.short_code:
+            duplicate_code_qs = type(self).objects.filter(
+                organization_id=self.organization_id,
+                short_code__iexact=self.short_code,
+            )
+            if self.pk:
+                duplicate_code_qs = duplicate_code_qs.exclude(pk=self.pk)
+            if duplicate_code_qs.exists():
+                raise ValidationError({'short_code': 'A unit with this short code already exists in the organization.'})
+
+        if self.status not in {'draft', 'active', 'archived'}:
+            raise ValidationError({'status': 'Invalid unit status.'})
+
         if self.is_archived or self.status == 'archived':
             self.status = 'archived'
             self.is_archived = True
             self.is_active = False
-        else:
+        elif self.status == 'active':
             self.status = 'active'
             self.is_archived = False
             self.is_active = True
+        else:
+            self.status = 'draft'
+            self.is_archived = False
+            self.is_active = False
 
         if self.created_by and not self.organization_id:
             raise ValidationError({

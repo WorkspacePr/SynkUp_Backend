@@ -8,6 +8,7 @@ from django.test import override_settings
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import OperationalError
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 from datetime import timedelta
@@ -17,13 +18,15 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.test import APITestCase, APIRequestFactory, force_authenticate
 from rest_framework.throttling import ScopedRateThrottle
-from rest_framework_simplejwt.tokens import AccessToken
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from api.models import (
+    ActivityLogs,
     AttendanceSession,
     AudienceMember,
     Billing,
     EmailOTPCodes,
+    LoginSessions,
     Modules,
     Organizations,
     OrganizationAudience,
@@ -6909,6 +6912,17 @@ class TenantDiscoveryFlowTests(APITestCase):
     def test_endpoint_is_allow_any(self):
         self.assertEqual(TenantDiscoveryView.permission_classes, [AllowAny])
 
+    @patch("api.views.tenant_discovery_view.find_organization", side_effect=OperationalError("db down"))
+    def test_database_errors_return_safe_service_unavailable_response(self, _mocked_find):
+        response = self._discover("biu")
+
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(response.data["code"], "SERVICE_UNAVAILABLE")
+        self.assertEqual(
+            response.data["message"],
+            "We’re unable to complete this request right now. Please try again.",
+        )
+
 
 @override_settings(MIDDLEWARE=TEST_MIDDLEWARE)
 class PublicAuthSecurityTests(APITestCase):
@@ -6994,3 +7008,49 @@ class PublicAuthSecurityTests(APITestCase):
             RegistrationCreateOrganizationView.throttle_scope,
             "registration_create_organization",
         )
+
+
+@override_settings(MIDDLEWARE=TEST_MIDDLEWARE)
+class LogoutFlowTests(APITestCase):
+    def setUp(self):
+        self.user = Users.objects.create_user(
+            email="logout-user@example.com",
+            password="SecurePass123!",
+            username="logout.user",
+        )
+        self.refresh = RefreshToken.for_user(self.user)
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {self.refresh.access_token}"
+        )
+
+    def test_logout_closes_active_session_and_logs_activity(self):
+        session = LoginSessions.objects.create(
+            user=self.user,
+            ip_address="127.0.0.1",
+            device_info="pytest",
+            login_time=timezone.now().isoformat(),
+        )
+
+        response = self.client.post(
+            "/api/auth/logout/",
+            {"refresh": str(self.refresh)},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["message"], "Logout successful")
+        session.refresh_from_db()
+        self.assertIsNotNone(session.logout_time)
+        self.assertTrue(
+            ActivityLogs.objects.filter(
+                user=self.user,
+                action="User logged out",
+                log_type="logout",
+            ).exists()
+        )
+
+    def test_logout_succeeds_without_active_session(self):
+        response = self.client.post("/api/auth/logout/", format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["message"], "Logout successful")
