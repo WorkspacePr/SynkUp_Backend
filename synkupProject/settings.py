@@ -180,7 +180,7 @@ REST_FRAMEWORK = {
         if DEBUG else
         ['rest_framework.renderers.JSONRenderer']
     ),
-    'EXCEPTION_HANDLER': 'rest_framework.views.exception_handler',
+    'EXCEPTION_HANDLER': 'api.utils.api_errors.standardized_exception_handler',
     "DEFAULT_THROTTLE_CLASSES": [
         "rest_framework.throttling.ScopedRateThrottle",
     ],

@@ -879,6 +879,29 @@ def logout_user_session(user, request):
     return {"message": "Logout successful"}
 
 
+def logout_user_session_with_refresh(user, request, refresh_token=None):
+    """
+    Logs out the user session and attempts to blacklist the supplied refresh
+    token when SimpleJWT's blacklist app is enabled.
+    """
+
+    result = logout_user_session(user, request)
+
+    if refresh_token:
+        try:
+            token = RefreshToken(refresh_token)
+            blacklist = getattr(token, "blacklist", None)
+            if callable(blacklist):
+                blacklist()
+        except Exception:
+            logger.debug(
+                "Unable to blacklist refresh token during logout.",
+                exc_info=True,
+            )
+
+    return result
+
+
 # ============================================================
 # PASSWORD RESET REQUEST
 # ============================================================
