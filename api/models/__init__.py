@@ -55,6 +55,7 @@ from .security_models import (
     RememberTokens,
     PasswordResetRequests,
     OrganizationRegistrationVerification,
+    TenantLoginChallenge,
 )
 
 # 6. System models (standalone)
@@ -158,6 +159,7 @@ __all__ = [
     'RememberTokens',
     'PasswordResetRequests',
     'OrganizationRegistrationVerification',
+    'TenantLoginChallenge',
 
     # System models
     'SystemHealth',

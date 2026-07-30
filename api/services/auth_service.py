@@ -18,7 +18,6 @@ from datetime import datetime
 from datetime import timedelta
 from urllib.parse import urlencode
 
-from django.core.cache import cache
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
 from django.contrib.auth.password_validation import validate_password
@@ -39,6 +38,7 @@ from api.models import (
     OrganizationUserRole,
     OrganizationUsers,
     Organizations,
+    TenantLoginChallenge,
 )
 from api.permissions import user_has_platform_role
 from api.services.audit_service import log_tenant_action
@@ -94,14 +94,6 @@ def get_tenant_login_challenge_ttl():
         "TENANT_LOGIN_CHALLENGE_TTL",
         timedelta(minutes=10),
     )
-
-
-def _tenant_login_challenge_seconds():
-    return max(int(get_tenant_login_challenge_ttl().total_seconds()), 1)
-
-
-def _tenant_login_challenge_cache_key(challenge_id):
-    return f"tenant_login_challenge:{challenge_id}"
 
 
 def _tenant_login_otp_purpose(challenge_id):
@@ -286,41 +278,62 @@ def build_tenant_token_pair(
 def create_tenant_login_challenge(user, organization, membership, *, remember=False):
     challenge_id = secrets.token_urlsafe(24)
     now = timezone.now()
-    payload = {
+    expires_at = now + get_tenant_login_challenge_ttl()
+    otp_purpose = _tenant_login_otp_purpose(challenge_id)
+    TenantLoginChallenge.objects.filter(
+        user=user,
+        organization=organization,
+    ).delete()
+    TenantLoginChallenge.objects.create(
+        challenge_id=challenge_id,
+        user=user,
+        organization=organization,
+        membership=membership,
+        email=user.email,
+        remember=bool(remember),
+        otp_purpose=otp_purpose,
+        expires_at=expires_at,
+    )
+    return {
         "challenge_id": challenge_id,
         "user_id": user.user_id,
         "email": user.email,
         "organization_id": organization.organization_id,
         "membership_id": membership.pk,
         "remember": bool(remember),
-        "otp_purpose": _tenant_login_otp_purpose(challenge_id),
+        "otp_purpose": otp_purpose,
         "created_at": now.isoformat(),
-        "expires_at": (now + get_tenant_login_challenge_ttl()).isoformat(),
+        "expires_at": expires_at.isoformat(),
     }
-    cache.set(
-        _tenant_login_challenge_cache_key(challenge_id),
-        payload,
-        timeout=_tenant_login_challenge_seconds(),
-    )
-    return payload
 
 
 def validate_tenant_login_challenge(challenge_id):
     if not challenge_id:
         return None
-    payload = cache.get(_tenant_login_challenge_cache_key(challenge_id))
-    if not payload:
+    challenge = TenantLoginChallenge.objects.filter(
+        challenge_id=challenge_id
+    ).first()
+    if not challenge:
         return None
 
-    expires_at = payload.get("expires_at")
-    if expires_at and timezone.now() >= datetime.fromisoformat(expires_at):
-        cache.delete(_tenant_login_challenge_cache_key(challenge_id))
+    if timezone.now() >= challenge.expires_at:
+        challenge.delete()
         return None
-    return payload
+    return {
+        "challenge_id": challenge.challenge_id,
+        "user_id": challenge.user_id,
+        "email": challenge.email,
+        "organization_id": challenge.organization_id,
+        "membership_id": challenge.membership_id,
+        "remember": bool(challenge.remember),
+        "otp_purpose": challenge.otp_purpose,
+        "created_at": challenge.created_at.isoformat(),
+        "expires_at": challenge.expires_at.isoformat(),
+    }
 
 
 def consume_tenant_login_challenge(challenge_id):
-    cache.delete(_tenant_login_challenge_cache_key(challenge_id))
+    TenantLoginChallenge.objects.filter(challenge_id=challenge_id).delete()
 
 
 def complete_authenticated_login(
