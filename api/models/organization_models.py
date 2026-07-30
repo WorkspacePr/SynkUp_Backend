@@ -216,6 +216,16 @@ class OrganizationUsers(models.Model):
         ('member', 'Member'),
     ]
 
+    ACCESS_STATUS_CHOICES = [
+        ('no_email', 'No email'),
+        ('pending_invitation', 'Pending invitation'),
+        ('pending_setup', 'Pending account setup'),
+        ('active', 'Active'),
+        ('invitation_expired', 'Invitation expired'),
+        ('invitation_revoked', 'Invitation revoked'),
+        ('disabled', 'Disabled'),
+    ]
+
     organization = models.ForeignKey(
         Organizations,
         on_delete=models.CASCADE,
@@ -226,6 +236,17 @@ class OrganizationUsers(models.Model):
         'Users',
         on_delete=models.CASCADE,
         related_name='organization_memberships'
+    )
+
+    # Tenant-facing identity. Authentication still uses Users.email, while these
+    # fields allow a person's display name and optional contact email to vary by
+    # tenant without leaking changes into another organization membership.
+    display_name = models.CharField(max_length=255, blank=True, null=True)
+    contact_email = models.EmailField(blank=True, null=True)
+    access_status = models.CharField(
+        max_length=32,
+        choices=ACCESS_STATUS_CHOICES,
+        default='active',
     )
 
     # Optional unit assignment
@@ -270,9 +291,30 @@ class OrganizationUsers(models.Model):
     class Meta:
         db_table = 'organization_users'
         unique_together = ('organization', 'user')
+        constraints = [
+            models.UniqueConstraint(
+                fields=['organization', 'contact_email'],
+                condition=Q(contact_email__isnull=False),
+                name='uniq_org_membership_contact_email',
+            ),
+        ]
 
     def clean(self):
         super().clean()
+
+        self.display_name = (self.display_name or '').strip() or None
+        self.contact_email = (self.contact_email or '').strip().lower() or None
+        if self.organization_id and self.contact_email:
+            duplicate_email = type(self).objects.filter(
+                organization_id=self.organization_id,
+                contact_email__iexact=self.contact_email,
+            )
+            if self.pk:
+                duplicate_email = duplicate_email.exclude(pk=self.pk)
+            if duplicate_email.exists():
+                raise ValidationError({
+                    'contact_email': 'Email already exists in this organization.'
+                })
 
         if self.unit and self.unit.organization_id != self.organization_id:
             raise ValidationError({
@@ -486,12 +528,60 @@ class OrganizationUserIdentifier(models.Model):
             raise ValidationError({'identifier_value': 'Identifier value is required.'})
         self.identifier_value = normalized_value
 
+        if self.organization_id and self.is_active:
+            duplicate_identifier = type(self).objects.filter(
+                organization_id=self.organization_id,
+                identifier_value__iexact=self.identifier_value,
+                is_active=True,
+            )
+            if self.pk:
+                duplicate_identifier = duplicate_identifier.exclude(pk=self.pk)
+            if duplicate_identifier.exists():
+                raise ValidationError({
+                    'identifier_value': 'Identifier already exists in this organization.'
+                })
+
         if self.is_primary and not self.is_active:
             raise ValidationError({'is_active': 'Primary identifiers must be active.'})
 
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
+
+
+class TenantUserImportBatch(models.Model):
+    """Durable preview/confirm state for insert-only tenant user imports."""
+
+    STATUS_CHOICES = [
+        ('previewed', 'Previewed'),
+        ('confirmed', 'Confirmed'),
+        ('expired', 'Expired'),
+    ]
+
+    import_id = models.CharField(max_length=64, primary_key=True)
+    organization = models.ForeignKey(
+        Organizations,
+        on_delete=models.CASCADE,
+        related_name='user_import_batches',
+    )
+    created_by = models.ForeignKey(
+        'Users',
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='created_user_import_batches',
+    )
+    file_name = models.CharField(max_length=255)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='previewed')
+    preview_rows = models.JSONField(default=list)
+    valid_rows = models.JSONField(default=list)
+    result = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'tenant_user_import_batches'
+        ordering = ['-created_at']
 
 
 # ============================================================

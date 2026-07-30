@@ -35,6 +35,7 @@ from .organization_models import (
     Unit,
     OrganizationUsers,
     OrganizationUserIdentifier,
+    TenantUserImportBatch,
     OrganizationAudience,
     AudienceMember,
     OrganizationRole,

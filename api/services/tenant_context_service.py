@@ -24,6 +24,7 @@ TENANT_ROUTE_PREFIXES = (
     "/api/subscriptions/current/",
     "/api/invitations/",
     "/api/units/",
+    "/api/users/",
     "/api/audiences/",
     "/api/attendance",
     "/api/reports/",
@@ -89,6 +90,7 @@ def _get_active_memberships(user):
         user=user,
         is_active=True,
         membership_status="active",
+        access_status="active",
     ).select_related("organization", "unit")
 
 

@@ -26,7 +26,8 @@ from .auth_view import (
 # User management views
 from .user_view import (
     UserViewSet,
-    UserProfileViewSet
+    UserProfileViewSet,
+    UserAccountSetupView,
 )
 
 # Organization views

@@ -75,6 +75,7 @@ def get_active_membership(user, organization=None):
         user=user,
         membership_status=ACTIVE_MEMBERSHIP_STATUS,
         is_active=True,
+        access_status="active",
     ).select_related("organization", "unit")
 
     if organization is not None:
