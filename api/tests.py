@@ -8,6 +8,7 @@ from django.test import override_settings
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.cache import cache
 from django.db import OperationalError
 from django.utils import timezone
 from django.utils.encoding import force_bytes
@@ -6386,6 +6387,20 @@ class TenantLoginFlowTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data["requires_otp"])
+
+    @patch("api.utils.otp_utils.send_html_email", return_value=True)
+    @patch("api.utils.otp_utils.generate_otp", return_value="123456")
+    def test_tenant_otp_verify_survives_cache_clear(self, _mocked_generate, _mocked_send):
+        login_response = self._tenant_login()
+        self.assertEqual(login_response.status_code, status.HTTP_200_OK)
+
+        cache.clear()
+
+        verify_response = self._tenant_verify(login_response.data["challenge_id"])
+
+        self.assertEqual(verify_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(verify_response.data["message"], "Login successful")
+        self.assertIn("tokens", verify_response.data)
 
     @patch("api.utils.otp_utils.send_html_email", return_value=True)
     @patch("api.utils.otp_utils.generate_otp", return_value="123456")
