@@ -55,6 +55,7 @@ logger = logging.getLogger(__name__)
 token_generator = PasswordResetTokenGenerator()
 GENERIC_LOGIN_OTP_ERROR = "Invalid or expired OTP."
 GENERIC_PASSWORD_RESET_MESSAGE = "If the account exists, a reset link will be sent."
+ADMIN_PASSWORD_MAX_AGE_DAYS = 30
 TENANT_CLAIM_KEYS = (
     "organization_id",
     "current_organization_id",
@@ -76,6 +77,14 @@ def get_remember_me_refresh_lifetime():
         settings,
         "REMEMBER_ME_REFRESH_LIFETIME",
         timedelta(days=21)
+    )
+
+
+def get_admin_password_max_age():
+    return getattr(
+        settings,
+        "ADMIN_PASSWORD_MAX_AGE",
+        timedelta(days=ADMIN_PASSWORD_MAX_AGE_DAYS),
     )
 
 
@@ -528,7 +537,33 @@ def _resolve_active_tenant_membership(user, organization):
         organization=organization,
         membership_status="active",
         is_active=True,
+        access_status="active",
     ).select_related("organization", "unit").first()
+
+
+def _membership_requires_admin_password_rotation(membership):
+    return bool(
+        membership
+        and (
+            getattr(membership, "is_primary_admin", False)
+            or getattr(membership, "membership_type", None) in {"owner", "admin"}
+        )
+    )
+
+
+def _tenant_admin_password_is_expired(user, membership):
+    if not _membership_requires_admin_password_rotation(membership):
+        return False
+
+    password_changed_at = getattr(user, "password_changed_at", None) or getattr(
+        user,
+        "created_at",
+        None,
+    )
+    if password_changed_at is None:
+        return False
+
+    return password_changed_at <= timezone.now() - get_admin_password_max_age()
 
 
 def _resolve_tenant_login_organization(user, subdomain=None):
@@ -549,7 +584,11 @@ def _resolve_tenant_login_organization(user, subdomain=None):
 
 
 def _is_membership_active(membership):
-    return membership.membership_status == "active" and bool(membership.is_active)
+    return (
+        membership.membership_status == "active"
+        and bool(membership.is_active)
+        and membership.access_status == "active"
+    )
 
 
 def start_tenant_login(email, password, request, *, subdomain=None, remember=False):
@@ -646,6 +685,37 @@ def start_tenant_login(email, password, request, *, subdomain=None, remember=Fal
             metadata={"membership_id": membership.pk},
         )
         return {"error": "Membership is inactive."}, 403
+
+    if membership.access_status != "active":
+        _log_tenant_login_denied(
+            organization=organization,
+            request=request,
+            action="Denied tenant login",
+            reason=f"Login access status '{membership.access_status}' is not active.",
+            actor_user=user,
+            metadata={"membership_id": membership.pk},
+        )
+        return {
+            "code": "account_setup_required",
+            "message": "Complete or request a new account invitation before signing in.",
+            "access_status": membership.access_status,
+        }, 403
+
+    if _tenant_admin_password_is_expired(user, membership):
+        _log_tenant_login_denied(
+            organization=organization,
+            request=request,
+            action="Denied tenant login",
+            reason="Tenant administrator password has expired.",
+            actor_user=user,
+            metadata={"membership_id": membership.pk},
+        )
+        return {
+            "code": "password_change_required",
+            "message": "Your administrator password has expired and must be changed before you can sign in.",
+            "reset_required": True,
+            "password_expires_in_days": 0,
+        }, 403
 
     challenge = create_tenant_login_challenge(
         user,
@@ -1079,7 +1149,7 @@ def reset_password(uidb64, token, new_password, request):
     # Set new password
     user.set_password(new_password)
     user.updated_at = timezone.now().isoformat()
-    user.save(update_fields=["password", "updated_at"])
+    user.save(update_fields=["password", "password_changed_at", "updated_at"])
 
     # Log security event
     ActivityLogs.objects.create(
@@ -1147,7 +1217,7 @@ def reset_tenant_password(uidb64, token, new_password, subdomain, request):
 
     user.set_password(new_password)
     user.updated_at = timezone.now().isoformat()
-    user.save(update_fields=["password", "updated_at"])
+    user.save(update_fields=["password", "password_changed_at", "updated_at"])
 
     ActivityLogs.objects.create(
         user=user,

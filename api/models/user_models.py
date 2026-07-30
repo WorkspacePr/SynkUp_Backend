@@ -4,6 +4,7 @@ Core user-related models including authentication and profile
 """
 from django.db import models
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+from django.utils import timezone
 
 
 class UserManager(BaseUserManager):
@@ -39,6 +40,7 @@ class Users(AbstractBaseUser, PermissionsMixin):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    password_changed_at = models.DateTimeField(null=True, blank=True)
 
     objects = UserManager()
 
@@ -47,6 +49,10 @@ class Users(AbstractBaseUser, PermissionsMixin):
 
     class Meta:
         db_table = 'users'
+
+    def set_password(self, raw_password):
+        super().set_password(raw_password)
+        self.password_changed_at = timezone.now()
 
 class UserProfile(models.Model):
     """Extended user profile information"""

@@ -154,6 +154,15 @@ class TenantPasswordResetConfirmRequest(serializers.Serializer):
     new_password = serializers.CharField(min_length=8)
 
 
+class TenantPasswordChangeRequiredResponse(serializers.Serializer):
+    code = serializers.CharField(default="password_change_required")
+    message = serializers.CharField(
+        default="Your administrator password has expired and must be changed before you can sign in."
+    )
+    reset_required = serializers.BooleanField(default=True)
+    password_expires_in_days = serializers.IntegerField(default=0)
+
+
 class TenantDiscoveryRequest(serializers.Serializer):
     subdomain = serializers.CharField()
 

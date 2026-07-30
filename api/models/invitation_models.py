@@ -24,6 +24,13 @@ class Invitations(models.Model):
         (STATUS_REVOKED, 'Revoked'),
     ]
 
+    PURPOSE_MEMBERSHIP = 'membership'
+    PURPOSE_USER_ACCESS = 'user_access'
+    PURPOSE_CHOICES = [
+        (PURPOSE_MEMBERSHIP, 'Membership'),
+        (PURPOSE_USER_ACCESS, 'Provisioned user access'),
+    ]
+
     invite_id = models.BigAutoField(primary_key=True)
     organization = models.ForeignKey(
         'Organizations',
@@ -31,6 +38,18 @@ class Invitations(models.Model):
         related_name='invitations'
     )
     invited_email = models.EmailField(max_length=255)
+    purpose = models.CharField(
+        max_length=32,
+        choices=PURPOSE_CHOICES,
+        default=PURPOSE_MEMBERSHIP,
+    )
+    provisioned_membership = models.ForeignKey(
+        'OrganizationUsers',
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name='access_invitations',
+    )
     invited_by = models.ForeignKey(
         'Users',
         on_delete=models.CASCADE,
@@ -74,6 +93,9 @@ class Invitations(models.Model):
         on_delete=models.SET_NULL,
         related_name='revoked_invitations'
     )
+    sent_at = models.DateTimeField(null=True, blank=True)
+    delivery_status = models.CharField(max_length=32, blank=True, null=True)
+    delivery_error = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -86,6 +108,14 @@ class Invitations(models.Model):
         if self.invited_role and self.invited_role.organization_id != self.organization_id:
             raise ValidationError({
                 'invited_role': 'Invited role must belong to the same organization.'
+            })
+
+        if (
+            self.provisioned_membership
+            and self.provisioned_membership.organization_id != self.organization_id
+        ):
+            raise ValidationError({
+                'provisioned_membership': 'Provisioned membership must belong to the same organization.'
             })
 
         if self.invited_unit and self.invited_unit.organization_id != self.organization_id:
