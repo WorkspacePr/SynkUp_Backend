@@ -118,3 +118,27 @@ class OrganizationRegistrationVerification(models.Model):
         if self.verification_token_expires_at is None:
             return True
         return timezone.now() >= self.verification_token_expires_at
+
+
+class TenantLoginChallenge(models.Model):
+    """Shared tenant login challenge state for OTP verification."""
+
+    tenant_login_challenge_id = models.BigAutoField(primary_key=True)
+    challenge_id = models.CharField(max_length=128, unique=True)
+    user = models.ForeignKey('Users', on_delete=models.CASCADE)
+    organization = models.ForeignKey('Organizations', on_delete=models.CASCADE)
+    membership = models.ForeignKey('OrganizationUsers', on_delete=models.CASCADE)
+    email = models.EmailField(max_length=255)
+    remember = models.BooleanField(default=False)
+    otp_purpose = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "tenant_login_challenges"
+        indexes = [
+            models.Index(fields=["challenge_id"]),
+            models.Index(fields=["user", "organization"]),
+            models.Index(fields=["expires_at"]),
+        ]
