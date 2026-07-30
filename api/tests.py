@@ -6335,6 +6335,60 @@ class TenantLoginFlowTests(APITestCase):
 
     @patch("api.utils.otp_utils.send_html_email", return_value=True)
     @patch("api.utils.otp_utils.generate_otp", return_value="123456")
+    def test_expired_admin_password_requires_change(self, _mocked_generate, _mocked_send):
+        self.user.password_changed_at = timezone.now() - timedelta(days=31)
+        self.user.save(update_fields=["password_changed_at"])
+
+        response = self._tenant_login()
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.data["code"], "password_change_required")
+        self.assertTrue(response.data["reset_required"])
+        self.assertTrue(
+            TenantAuditLog.objects.filter(
+                organization=self.organization,
+                action="Denied tenant login",
+                reason="Tenant administrator password has expired.",
+                actor_user=self.user,
+            ).exists()
+        )
+
+    @patch("api.utils.otp_utils.send_html_email", return_value=True)
+    @patch("api.utils.otp_utils.generate_otp", return_value="123456")
+    def test_member_password_age_does_not_block_login(self, _mocked_generate, _mocked_send):
+        member = Users.objects.create_user(
+            email="member@acme.test",
+            password="Secret123!",
+            username="tenant.member",
+        )
+        member.password_changed_at = timezone.now() - timedelta(days=45)
+        member.save(update_fields=["password_changed_at"])
+        OrganizationUsers.objects.create(
+            organization=self.organization,
+            user=member,
+            membership_status="active",
+            membership_type="member",
+            is_primary_admin=False,
+            joined_at=timezone.now(),
+            invited_at=timezone.now(),
+            accepted_at=timezone.now(),
+        )
+
+        response = self.client.post(
+            "/api/auth/tenant/login/",
+            {
+                "organization_hint": {"subdomain": self.organization.subdomain},
+                "email": member.email,
+                "password": "Secret123!",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["requires_otp"])
+
+    @patch("api.utils.otp_utils.send_html_email", return_value=True)
+    @patch("api.utils.otp_utils.generate_otp", return_value="123456")
     def test_non_member_rejected(self, _mocked_generate, _mocked_send):
         outsider = Users.objects.create_user(
             email="outsider@example.com",

@@ -53,6 +53,11 @@ router.register(
     basename='units'
 )
 router.register(
+    r'users',
+    views.UserViewSet,
+    basename='users'
+)
+router.register(
     r'invitations',
     views.InvitationViewSet,
     basename='invitations'
@@ -226,6 +231,11 @@ urlpatterns = [
         'system-admin/audit-logs/',
         views.PlatformAuditLogListView.as_view(),
         name='platform-audit-logs'
+    ),
+    path(
+        'users/account-setup/<str:token>/',
+        views.UserAccountSetupView.as_view(),
+        name='user-account-setup',
     ),
 
     # Include router URLs

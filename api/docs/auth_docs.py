@@ -27,6 +27,7 @@ from api.serializers_docs import (
     TenantPasswordResetRequest,
     TenantPasswordResetResendRequest,
     TenantPasswordResetConfirmRequest,
+    TenantPasswordChangeRequiredResponse,
 )
 from api.serializers import UserSerializer
 
@@ -114,12 +115,21 @@ logout_docs = extend_schema(
 tenant_login_docs = extend_schema(
     tags=["Tenant Authentication"],
     summary="Start tenant login with OTP",
-    description="Validates a tenant-scoped login request and sends a one-time password challenge for that tenant context.",
+    description=(
+        "Validates a tenant-scoped login request and sends a one-time password challenge for that tenant context. "
+        "If the user is a tenant administrator or owner and their password is older than the configured monthly "
+        "security window, this endpoint returns `password_change_required` instead of starting login. "
+        "Use `POST /api/auth/tenant/password-reset/request/` to start the password change flow and "
+        "`POST /api/auth/tenant/password-reset/confirm/` to save the new password."
+    ),
     request=TenantLoginRequest,
     responses={
         200: TenantLoginStep1Response,
         400: OpenApiResponse(description="Invalid tenant login request"),
-        403: OpenApiResponse(description="Tenant login denied"),
+        403: OpenApiResponse(
+            response=TenantPasswordChangeRequiredResponse,
+            description="Tenant login denied or password change required",
+        ),
     },
 )
 
@@ -176,7 +186,10 @@ tenant_discovery_docs = extend_schema(
 tenant_password_reset_request_docs = extend_schema(
     tags=["Tenant Authentication"],
     summary="Request tenant password reset",
-    description="Sends a tenant-scoped password reset link when the account has active membership in the resolved organization.",
+    description=(
+        "Sends a tenant-scoped password reset link when the account has active membership in the resolved organization. "
+        "This is also the recovery entrypoint for tenant administrators whose password has expired."
+    ),
     request=TenantPasswordResetRequest,
     responses={200: PasswordResetSimpleResponse},
 )
@@ -200,7 +213,10 @@ tenant_password_reset_resend_docs = extend_schema(
 tenant_password_reset_confirm_docs = extend_schema(
     tags=["Tenant Authentication"],
     summary="Confirm tenant password reset",
-    description="Validates a tenant-scoped password reset token and updates the password only when the organization membership is still active.",
+    description=(
+        "Validates a tenant-scoped password reset token and updates the password only when the organization membership is still active. "
+        "Use this endpoint to complete an expired-password change after a tenant login attempt returns `password_change_required`."
+    ),
     request=TenantPasswordResetConfirmRequest,
     responses={
         200: SimpleMessageResponse,

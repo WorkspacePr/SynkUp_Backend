@@ -292,6 +292,18 @@ def get_invitation_by_token(token):
 def _build_user_from_invitation(invitation, validated_data):
     existing_user = Users.objects.filter(email__iexact=invitation.invited_email).first()
     if existing_user:
+        if not existing_user.has_usable_password():
+            password = validated_data.get('password')
+            password_confirm = validated_data.get('password_confirm')
+            if not password or not password_confirm:
+                return None, {
+                    "password": "Password and password_confirm are required to set up this account."
+                }
+            existing_user.set_password(password)
+            existing_user.is_verified = True
+            existing_user.save(update_fields=[
+                'password', 'password_changed_at', 'is_verified', 'updated_at',
+            ])
         return existing_user, None
 
     password = validated_data.get('password')
@@ -321,6 +333,7 @@ def _build_user_from_invitation(invitation, validated_data):
         first_name=first_name or None,
         last_name=last_name or None,
         is_active=True,
+        is_verified=True,
     )
     return user, None
 
@@ -348,9 +361,29 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
         )
         return {"error": "Invitation has been revoked."}, 400
     if invitation.status == Invitations.STATUS_EXPIRED or invitation.is_expired:
+        newly_expired = invitation.status == Invitations.STATUS_PENDING
         if invitation.status == Invitations.STATUS_PENDING:
             invitation.status = Invitations.STATUS_EXPIRED
             invitation.save(update_fields=['status', 'updated_at'])
+        if (
+            invitation.purpose == Invitations.PURPOSE_USER_ACCESS
+            and invitation.provisioned_membership_id
+        ):
+            invitation.provisioned_membership.access_status = "invitation_expired"
+            invitation.provisioned_membership.save(update_fields=["access_status"])
+            if newly_expired:
+                log_tenant_action(
+                    organization=invitation.organization,
+                    action="user.invitation_expired",
+                    action_category="user_access",
+                    target_entity_type="user",
+                    target_entity_id=invitation.provisioned_membership.user_id,
+                    target_display=invitation.provisioned_membership.display_name,
+                    unit=invitation.provisioned_membership.unit,
+                    result="success",
+                    request=request,
+                    metadata={"invitation_id": invitation.invite_id},
+                )
         log_tenant_action(
             organization=invitation.organization,
             actor_user=acting_user if getattr(acting_user, "is_authenticated", False) else None,
@@ -389,6 +422,9 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
     user, error = _build_user_from_invitation(invitation, validated_data)
     if error:
         return error, 400
+    if invitation.purpose == Invitations.PURPOSE_USER_ACCESS and not user.is_verified:
+        user.is_verified = True
+        user.save(update_fields=['is_verified', 'updated_at'])
 
     now = timezone.now()
     existing_membership = OrganizationUsers.objects.filter(
@@ -417,12 +453,26 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
         'removed_by': None,
         'removed_at': None,
     }
-    membership, created = OrganizationUsers.objects.get_or_create(
-        organization=invitation.organization,
-        user=user,
-        defaults=membership_defaults
-    )
-    if not created:
+    if (
+        invitation.purpose == Invitations.PURPOSE_USER_ACCESS
+        and existing_membership is not None
+    ):
+        membership = existing_membership
+        created = False
+        membership.accepted_at = now
+        membership.invited_at = membership.invited_at or invitation.created_at
+        membership.invited_by = invitation.invited_by
+        membership.access_status = "active"
+        membership.save(update_fields=[
+            "accepted_at", "invited_at", "invited_by", "access_status",
+        ])
+    else:
+        membership, created = OrganizationUsers.objects.get_or_create(
+            organization=invitation.organization,
+            user=user,
+            defaults=membership_defaults
+        )
+    if not created and invitation.purpose != Invitations.PURPOSE_USER_ACCESS:
         membership.unit = invitation.invited_unit
         membership.membership_status = 'active'
         membership.membership_type = membership_defaults['membership_type']
@@ -435,14 +485,25 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
         membership.is_primary_admin = membership.is_primary_admin and membership.membership_status == 'active'
         membership.save()
 
-    OrganizationUserRole.objects.update_or_create(
-        organization=invitation.organization,
-        user=user,
-        role=invitation.invited_role,
-        unit=invitation.invited_unit,
-        audience=invitation.invited_audience,
-        defaults={}
-    )
+    if invitation.purpose == Invitations.PURPOSE_USER_ACCESS:
+        membership.display_name = membership.display_name or (
+            f"{user.first_name or ''} {user.last_name or ''}".strip() or user.username
+        )
+        membership.contact_email = membership.contact_email or invitation.invited_email
+        membership.access_status = "active"
+        membership.save(update_fields=[
+            "display_name", "contact_email", "access_status",
+        ])
+
+    if invitation.purpose != Invitations.PURPOSE_USER_ACCESS:
+        OrganizationUserRole.objects.update_or_create(
+            organization=invitation.organization,
+            user=user,
+            role=invitation.invited_role,
+            unit=invitation.invited_unit,
+            audience=invitation.invited_audience,
+            defaults={}
+        )
 
     invitation.status = Invitations.STATUS_ACCEPTED
     invitation.accepted_at = now
@@ -489,6 +550,22 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
         request=request,
         after_data={"role": invitation.invited_role.name},
     )
+    if invitation.purpose == Invitations.PURPOSE_USER_ACCESS:
+        log_tenant_action(
+            organization=invitation.organization,
+            actor_user=user,
+            action="user.account_setup_completed",
+            action_category="user_access",
+            target_entity_type="user",
+            target_entity_id=user.user_id,
+            target_display=membership.display_name,
+            unit=membership.unit,
+            audience=invitation.invited_audience,
+            result="success",
+            request=request,
+            after_data={"access_status": "active"},
+            metadata={"invitation_id": invitation.invite_id},
+        )
 
     return {
         "message": "Invitation accepted successfully",
