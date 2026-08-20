@@ -205,7 +205,11 @@ Design choices:
 
 - unit names must be unique per tenant, case-insensitive.
 - short codes must be unique per tenant when provided.
-- active unit save requires at least one assigned unit admin.
+- an active unit may be created without an assigned unit admin so a new tenant
+  can establish its first unit before creating unit-scoped users. It is returned
+  with the critical `UNIT_NO_ASSIGNED_ADMIN` governance warning.
+- after creation, active unit updates and administrator removal retain the
+  at-least-one-admin safeguard.
 - draft units may exist without admin assignment.
 - assigned unit admins must:
   - belong to the same tenant,

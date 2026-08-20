@@ -3,13 +3,19 @@ Subscription API Documentation
 Using drf-spectacular for OpenAPI schema generation.
 """
 
-from drf_spectacular.utils import extend_schema, OpenApiResponse
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema, OpenApiResponse
 from rest_framework import serializers
 
 from api.serializers import (
     CreateSubscriptionSerializer,
     OrganizationSubscriptionSerializer,
     BillingSerializer,
+)
+from api.subscription_serializers import (
+    BillingCycleChangeSerializer,
+    InvoiceSerializer,
+    PaymentMethodSetupSerializer,
+    PlanChangeSerializer,
 )
 
 
@@ -118,4 +124,232 @@ process_payment_docs = extend_schema(
         200: OpenApiResponse(description="Payment processed successfully"),
         400: OpenApiResponse(description="payment_method is required"),
     },
+)
+
+
+# Current tenant subscription and billing UI
+
+TENANT_SUBSCRIPTION_TAG = "Tenant - Subscription & Billing"
+TENANT_BEARER_AUTH = [{"bearerAuth": []}]
+
+
+class SubscriptionUsageDimensionSerializer(serializers.Serializer):
+    used = serializers.IntegerField()
+    limit = serializers.IntegerField(help_text="Zero means unlimited for plans configured without a cap.")
+
+
+class SubscriptionUsageSerializer(serializers.Serializer):
+    users = SubscriptionUsageDimensionSerializer()
+    units = SubscriptionUsageDimensionSerializer()
+
+
+class PendingSubscriptionChangeSerializer(serializers.Serializer):
+    plan = serializers.CharField(allow_null=True)
+    billing_cycle = serializers.ChoiceField(choices=["monthly", "annual"], allow_null=True)
+    effective_at = serializers.DateTimeField(allow_null=True)
+
+
+class SubscriptionOverviewResponseSerializer(serializers.Serializer):
+    plan = serializers.CharField(allow_null=True)
+    status = serializers.ChoiceField(choices=["active", "past_due", "expired", "cancelled", "trial"])
+    billing_cycle = serializers.ChoiceField(choices=["monthly", "annual"])
+    renewal_or_expiry_date = serializers.DateTimeField(allow_null=True)
+    trial_ends_at = serializers.DateTimeField(
+        allow_null=True,
+        help_text="Trial expiration timestamp. Null when the subscription has no trial period.",
+    )
+    amount = serializers.DecimalField(max_digits=10, decimal_places=2)
+    currency = serializers.CharField()
+    usage = SubscriptionUsageSerializer()
+    feature_tier = serializers.CharField(allow_null=True)
+    entitlements = serializers.DictField(child=serializers.BooleanField())
+    read_only = serializers.BooleanField()
+    enforcement_state = serializers.ChoiceField(choices=["normal", "read_only"])
+    pending_change = PendingSubscriptionChangeSerializer(allow_null=True)
+
+
+class PlanPriceSerializer(serializers.Serializer):
+    monthly = serializers.DecimalField(max_digits=10, decimal_places=2)
+    annual = serializers.DecimalField(max_digits=10, decimal_places=2)
+    currency = serializers.CharField()
+
+
+class PlanLimitsSerializer(serializers.Serializer):
+    users = serializers.IntegerField()
+    units = serializers.IntegerField()
+
+
+class SubscriptionCatalogPlanSerializer(serializers.Serializer):
+    id = serializers.CharField()
+    name = serializers.CharField()
+    feature_tier = serializers.CharField()
+    prices = PlanPriceSerializer()
+    limits = PlanLimitsSerializer()
+    entitlements = serializers.DictField(child=serializers.BooleanField())
+
+
+class SubscriptionPlanCatalogResponseSerializer(serializers.Serializer):
+    results = SubscriptionCatalogPlanSerializer(many=True)
+
+
+class PaymentMethodSetupResponseSerializer(serializers.Serializer):
+    provider = serializers.CharField()
+    setup_id = serializers.CharField()
+    setup_url = serializers.URLField()
+
+
+class PaymentMethodDisplaySerializer(serializers.Serializer):
+    provider = serializers.CharField()
+    brand = serializers.CharField(allow_blank=True)
+    last4 = serializers.CharField(max_length=4, allow_blank=True)
+    expiry_month = serializers.IntegerField(allow_null=True)
+    expiry_year = serializers.IntegerField(allow_null=True)
+    is_default = serializers.BooleanField()
+    updated_at = serializers.DateTimeField()
+
+
+class PaymentMethodResponseSerializer(serializers.Serializer):
+    payment_method = PaymentMethodDisplaySerializer(allow_null=True)
+
+
+class InvoicePageResponseSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = InvoiceSerializer(many=True)
+
+
+class BillingWebhookRequestSerializer(serializers.Serializer):
+    id = serializers.CharField(help_text="Provider-unique event identifier used for idempotency.")
+    type = serializers.CharField(help_text="Provider event type.")
+    data = serializers.JSONField()
+
+
+class BillingWebhookResponseSerializer(serializers.Serializer):
+    received = serializers.BooleanField()
+    processed = serializers.BooleanField(help_text="False when this provider event was already processed.")
+
+
+subscription_overview_docs = extend_schema(
+    auth=TENANT_BEARER_AUTH,
+    tags=[TENANT_SUBSCRIPTION_TAG],
+    summary="Get current tenant subscription overview",
+    description=(
+        "Returns the resolved tenant's plan, subscription state, billing cycle, renewal or expiry date, "
+        "price, user and unit usage, limits, entitlements, pending renewal-effective changes, and read-only state. "
+        "Only an active tenant Super Admin may access this endpoint."
+    ),
+    responses={
+        200: SubscriptionOverviewResponseSerializer,
+        403: OpenApiResponse(description="Active tenant Super Admin role required"),
+        404: OpenApiResponse(description="Subscription not found for the resolved tenant"),
+    },
+)
+
+
+subscription_plan_catalog_docs = extend_schema(
+    auth=TENANT_BEARER_AUTH,
+    tags=[TENANT_SUBSCRIPTION_TAG],
+    summary="List tenant subscription plans",
+    description="Returns the active Basic, Pro, and Enterprise catalog with monthly/annual prices, limits, tiers, and entitlement flags.",
+    responses={200: SubscriptionPlanCatalogResponseSerializer, 403: OpenApiResponse(description="Active tenant Super Admin role required")},
+)
+
+
+subscription_plan_change_docs = extend_schema(
+    auth=TENANT_BEARER_AUTH,
+    tags=[TENANT_SUBSCRIPTION_TAG],
+    summary="Request a plan change",
+    description="Schedules a plan change for the next renewal. It does not immediately replace the current plan.",
+    request=PlanChangeSerializer,
+    responses={
+        202: SubscriptionOverviewResponseSerializer,
+        400: OpenApiResponse(description="Validation error or inactive/unknown plan"),
+        403: OpenApiResponse(description="Active tenant Super Admin role required"),
+        404: OpenApiResponse(description="Subscription not found"),
+    },
+)
+
+
+subscription_billing_cycle_docs = extend_schema(
+    auth=TENANT_BEARER_AUTH,
+    tags=[TENANT_SUBSCRIPTION_TAG],
+    summary="Request a billing-cycle change",
+    description="Schedules a monthly-to-annual or annual-to-monthly change for the next renewal.",
+    request=BillingCycleChangeSerializer,
+    responses={
+        202: SubscriptionOverviewResponseSerializer,
+        400: OpenApiResponse(description="Invalid cycle or subscription already uses the requested cycle"),
+        403: OpenApiResponse(description="Active tenant Super Admin role required"),
+        404: OpenApiResponse(description="Subscription not found"),
+    },
+)
+
+
+payment_method_setup_docs = extend_schema(
+    auth=TENANT_BEARER_AUTH,
+    tags=[TENANT_SUBSCRIPTION_TAG],
+    summary="Start payment-method setup",
+    description=(
+        "Creates a provider-hosted payment-method setup session. Raw card numbers, security codes, and track data "
+        "must never be sent to this API and are never stored by the application."
+    ),
+    request=PaymentMethodSetupSerializer,
+    responses={201: PaymentMethodSetupResponseSerializer, 400: OpenApiResponse(description="Invalid return URL"), 403: OpenApiResponse(description="Active tenant Super Admin role required")},
+)
+
+
+payment_method_docs = extend_schema(
+    auth=TENANT_BEARER_AUTH,
+    tags=[TENANT_SUBSCRIPTION_TAG],
+    summary="Get payment-method display metadata",
+    description="Returns safe provider metadata only: brand, last four digits, expiry, default state, and update time.",
+    responses={200: PaymentMethodResponseSerializer, 403: OpenApiResponse(description="Active tenant Super Admin role required")},
+)
+
+
+invoice_list_docs = extend_schema(
+    auth=TENANT_BEARER_AUTH,
+    tags=[TENANT_SUBSCRIPTION_TAG],
+    summary="List tenant invoices",
+    description="Returns a tenant-isolated, newest-first page of invoices and authorized application download paths.",
+    parameters=[
+        OpenApiParameter("page", int, OpenApiParameter.QUERY, description="Page number."),
+        OpenApiParameter("page_size", int, OpenApiParameter.QUERY, description="Results per page; maximum 100."),
+    ],
+    responses={200: InvoicePageResponseSerializer, 403: OpenApiResponse(description="Active tenant Super Admin role required")},
+)
+
+
+invoice_download_docs = extend_schema(
+    auth=TENANT_BEARER_AUTH,
+    tags=[TENANT_SUBSCRIPTION_TAG],
+    summary="Download an invoice or receipt",
+    description="Validates tenant ownership and redirects to the provider's HTTPS invoice or receipt URL.",
+    responses={
+        302: OpenApiResponse(description="Redirect to the authorized provider-hosted invoice or receipt"),
+        403: OpenApiResponse(description="Active tenant Super Admin role required"),
+        404: OpenApiResponse(description="Invoice not found in this tenant or no download is available"),
+    },
+)
+
+
+billing_webhook_docs = extend_schema(
+    tags=[TENANT_SUBSCRIPTION_TAG],
+    summary="Receive a billing-provider webhook",
+    description=(
+        "Public provider callback protected by an HMAC signature. Provider event IDs are stored under a unique "
+        "constraint, making repeated deliveries idempotent. Sensitive raw payment fields are discarded."
+    ),
+    parameters=[OpenApiParameter("X-Billing-Signature", str, OpenApiParameter.HEADER, required=True, description="Lowercase hexadecimal HMAC-SHA256 of the exact raw request body for the mock provider.")],
+    request=BillingWebhookRequestSerializer,
+    responses={200: BillingWebhookResponseSerializer, 400: OpenApiResponse(description="Invalid signature, payload, event ID, or event type")},
+    examples=[
+        OpenApiExample(
+            "Payment method updated",
+            value={"id": "evt_123", "type": "payment_method.updated", "data": {"organization_id": 42, "customer_ref": "cus_123", "payment_method": {"ref": "pm_123", "brand": "visa", "last4": "4242", "expiry_month": 12, "expiry_year": 2030}}},
+            request_only=True,
+        )
+    ],
+    auth=[],
 )

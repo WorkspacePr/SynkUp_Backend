@@ -397,6 +397,8 @@ class OrganizationAudience(models.Model):
     )
 
     name = models.CharField(max_length=255)
+    # Optional for legacy onboarding audiences; unique within a unit when set.
+    identifier = models.CharField(max_length=100, blank=True, null=True)
     audience_type = models.CharField(max_length=50, choices=AUDIENCE_TYPES)
     description = models.TextField(blank=True, null=True)
     expected_member_count = models.PositiveIntegerField(blank=True, null=True)
@@ -412,6 +414,13 @@ class OrganizationAudience(models.Model):
     class Meta:
         db_table = 'organization_audiences'
         unique_together = ('unit', 'name')
+        constraints = [
+            models.UniqueConstraint(
+                fields=['unit', 'identifier'],
+                condition=Q(identifier__isnull=False),
+                name='uniq_audience_identifier_per_unit',
+            ),
+        ]
 
     def clean(self):
         super().clean()
@@ -427,6 +436,8 @@ class OrganizationAudience(models.Model):
                 'name': 'Audience name is required.'
             })
         self.name = normalized_name
+
+        self.identifier = (self.identifier or '').strip() or None
 
         if self.is_archived:
             self.is_active = False
@@ -712,10 +723,30 @@ class OrganizationSubscription(models.Model):
         related_name='subscriptions'
     )
 
-    status = models.CharField(max_length=20)
+    STATUS_CHOICES = [
+        ('active', 'Active'),
+        ('past_due', 'Past due'),
+        ('expired', 'Expired'),
+        ('cancelled', 'Cancelled'),
+        ('trial', 'Trial'),
+    ]
+    BILLING_CYCLE_CHOICES = [('monthly', 'Monthly'), ('annual', 'Annual')]
+
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='trial')
+    billing_cycle = models.CharField(max_length=20, choices=BILLING_CYCLE_CHOICES, default='monthly')
+    current_period_ends_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    pending_plan = models.ForeignKey(
+        'Plan', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='pending_subscriptions'
+    )
+    pending_billing_cycle = models.CharField(
+        max_length=20, choices=BILLING_CYCLE_CHOICES, null=True, blank=True
+    )
 
     trial_ends_at = models.DateTimeField(null=True, blank=True)
     next_billing_date = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True)
 
     class Meta:
         db_table = 'organization_subscriptions'

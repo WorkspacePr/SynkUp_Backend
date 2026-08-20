@@ -142,3 +142,21 @@ class TenantLoginChallenge(models.Model):
             models.Index(fields=["user", "organization"]),
             models.Index(fields=["expires_at"]),
         ]
+
+
+class PendingEmailChange(models.Model):
+    """One-time, tenant-bound verification state for an account email change."""
+    email_change_id = models.BigAutoField(primary_key=True)
+    user = models.ForeignKey('Users', on_delete=models.CASCADE, related_name='pending_email_changes')
+    organization = models.ForeignKey('Organizations', on_delete=models.CASCADE)
+    old_email = models.EmailField(max_length=255)
+    new_email = models.EmailField(max_length=255)
+    token_hash = models.CharField(max_length=128)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'pending_email_changes'
+        indexes = [models.Index(fields=['user', 'organization']), models.Index(fields=['expires_at'])]
