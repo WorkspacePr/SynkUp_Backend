@@ -56,6 +56,7 @@ from .security_models import (
     PasswordResetRequests,
     OrganizationRegistrationVerification,
     TenantLoginChallenge,
+    PendingEmailChange,
 )
 
 # 6. System models (standalone)
@@ -74,7 +75,10 @@ from .reference_models import (
 from .billing_models import (
     Billing,
     OrganizationBillingStatistics,
-    BillingHistory
+    BillingHistory,
+    OrganizationPaymentMethod,
+    Invoice,
+    BillingWebhookEvent,
 )
 
 # 8. Notification models (reference Users)
@@ -98,7 +102,7 @@ from .onboarding_models import (
 )
 
 # 11. Report models (reference Users)
-from .report_models import Reports
+from .report_models import Reports, ReportGenerationJob
 
 # 12. Support models (reference Users)
 from .support_models import SupportTickets
@@ -160,6 +164,7 @@ __all__ = [
     'PasswordResetRequests',
     'OrganizationRegistrationVerification',
     'TenantLoginChallenge',
+    'PendingEmailChange',
 
     # System models
     'SystemHealth',
@@ -171,6 +176,9 @@ __all__ = [
     'Billing',
     'OrganizationBillingStatistics',
     'BillingHistory',
+    'OrganizationPaymentMethod',
+    'Invoice',
+    'BillingWebhookEvent',
 
     # Notification models
     'Notifications',
@@ -191,6 +199,7 @@ __all__ = [
 
     # Report models
     'Reports',
+    'ReportGenerationJob',
 
     # Support models
     'SupportTickets',

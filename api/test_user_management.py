@@ -19,7 +19,8 @@ from api.models import (
     Users,
 )
 from api.views.user_view import UserAccountSetupView, UserViewSet
-from api.services.auth_service import start_tenant_login
+from api.services.audit_service import log_tenant_action
+from api.services.auth_service import complete_authenticated_login, start_tenant_login
 
 
 class TenantUserManagementTests(APITestCase):
@@ -281,6 +282,49 @@ class TenantUserManagementTests(APITestCase):
         )
         invalid = UserViewSet.as_view({"get": "list"})(invalid_request)
         self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_successful_login_updates_last_login_and_detail_limits_recent_activity(self):
+        self.assertIsNone(self.user_a.last_login)
+        login_request = self._request(
+            "post", "/api/auth/tenant/login/verify-otp/", self.user_a,
+        )
+        complete_authenticated_login(
+            self.user_a,
+            login_request,
+            organization=self.organization,
+            membership=OrganizationUsers.objects.get(
+                organization=self.organization,
+                user=self.user_a,
+            ),
+        )
+        self.user_a.refresh_from_db()
+        self.assertIsNotNone(self.user_a.last_login)
+
+        for index in range(7):
+            log_tenant_action(
+                organization=self.organization,
+                actor_user=self.super_admin,
+                action=f"user.test_activity_{index}",
+                action_category="user_management",
+                target_entity_type="user",
+                target_entity_id=self.user_a.user_id,
+                target_display="User A",
+                result="success",
+            )
+
+        detail_request = self._request(
+            "get", f"/api/users/{self.user_a.user_id}/", self.super_admin,
+        )
+        detail = UserViewSet.as_view({"get": "retrieve"})(
+            detail_request, pk=self.user_a.user_id,
+        )
+        self.assertEqual(detail.status_code, status.HTTP_200_OK, detail.data)
+        self.assertIsNotNone(detail.data["last_login"])
+        self.assertEqual(len(detail.data["recent_activity"]), 5)
+        self.assertEqual(
+            detail.data["recent_activity"][0]["title"],
+            "user.test_activity_6",
+        )
 
     def test_bulk_deactivate_is_partial_and_blocks_self(self):
         request = self._request(

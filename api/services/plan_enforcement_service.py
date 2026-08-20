@@ -63,6 +63,9 @@ def _effective_subscription_status(subscription):
     if status == "trial" and subscription.trial_ends_at and subscription.trial_ends_at < timezone.now():
         return "trial_expired"
 
+    if subscription.expires_at and subscription.expires_at < timezone.now():
+        return "subscription_expired"
+
     return status
 
 
@@ -104,6 +107,9 @@ def _audit_denial(organization, action, payload, user=None, request=None, metada
             "suggested_action": payload.get("suggested_action"),
         }
     )
+    module = audit_metadata.get("module")
+    if isinstance(module, Modules):
+        audit_metadata["module"] = module.module_id
     log_tenant_action(
         organization=organization,
         actor_user=user,

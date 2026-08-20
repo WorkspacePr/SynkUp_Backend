@@ -1,6 +1,6 @@
 from rest_framework import viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -47,6 +47,8 @@ class AttendanceSessionViewSet(viewsets.ModelViewSet):
 
         if membership.unit_id and audience.unit_id != membership.unit_id:
             raise PermissionDenied("Audience does not belong to the member unit scope.")
+        if audience.is_archived or not audience.is_active:
+            raise ValidationError({"audience": ["Attendance sessions require an active audience."]})
 
         serializer.save(
             organization=membership.organization,

@@ -15,6 +15,7 @@ from .models import (AttendanceSession, UserProfile, Users, Organizations,
                      OrganizationOnboardingStep, TenantAuditLog, PlatformAuditLog,
                      ReferenceCategory, ReferenceItem)
 from django.contrib.auth import authenticate
+from django.contrib.auth.hashers import check_password
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth.password_validation import validate_password
@@ -160,6 +161,22 @@ class TenantLoginSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True)
     remember = serializers.BooleanField(required=False, default=False)
 
+
+class MemberMobileLoginSerializer(serializers.Serializer):
+    organization_identifier = serializers.CharField()
+    login_identifier = serializers.CharField()
+    password = serializers.CharField(write_only=True)
+    remember = serializers.BooleanField(required=False, default=False)
+
+    def validate_organization_identifier(self, value):
+        return normalize_subdomain(value)
+
+    def validate_login_identifier(self, value):
+        normalized = (value or "").strip()
+        if not normalized:
+            raise serializers.ValidationError("Email or staff/matric number is required.")
+        return normalized
+
     def validate_email(self, value):
         return (value or "").strip().lower()
 
@@ -201,6 +218,35 @@ class TenantPasswordResetConfirmSerializer(serializers.Serializer):
             raise serializers.ValidationError({
                 "new_password": list(exc.messages)
             })
+        return attrs
+
+
+class MemberChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True, min_length=8)
+    new_password_confirm = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        user = self.context["request"].user
+        if not check_password(attrs["current_password"], user.password):
+            raise serializers.ValidationError({
+                "current_password": ["Current password is incorrect."]
+            })
+        if attrs["new_password"] != attrs["new_password_confirm"]:
+            raise serializers.ValidationError({
+                "new_password_confirm": ["Passwords do not match."]
+            })
+        password = attrs["new_password"]
+        if not any(char.isupper() for char in password) or not any(
+            char.islower() for char in password
+        ) or not any(char.isdigit() for char in password):
+            raise serializers.ValidationError({
+                "new_password": ["Password must include uppercase, lowercase, and number characters."]
+            })
+        try:
+            validate_password(password, user=user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"new_password": list(exc.messages)})
         return attrs
 
 
@@ -861,7 +907,10 @@ class UnitCreateUpdateSerializer(serializers.ModelSerializer):
                 role__name='Unit Admin',
             ).count()
         incoming_admin_count = existing_admin_count if assigned_admin_ids is None else len(set(assigned_admin_ids))
-        if target_status == 'active' and incoming_admin_count < 1:
+        # A tenant must be able to create its first unit before it has any
+        # unit-scoped users available to promote. Existing active units still
+        # retain the administrator guard during updates/removals.
+        if instance is not None and target_status == 'active' and incoming_admin_count < 1:
             raise serializers.ValidationError({
                 'assigned_admin_ids': 'At least one unit admin is required before an active unit can be saved.'
             })
@@ -2103,10 +2152,39 @@ class ReportSerializer(serializers.ModelSerializer):
     reviewed_by_username = serializers.CharField(
         source='reviewed_by.username', read_only=True, allow_null=True)
 
+    safe_failure_message = serializers.SerializerMethodField()
+    unit_name = serializers.CharField(source='unit.name', read_only=True, allow_null=True)
+    audience_name = serializers.CharField(source='audience.name', read_only=True, allow_null=True)
+
     class Meta:
         model = Reports
-        fields = '__all__'
-        read_only_fields = ['report_id', 'created_at']
+        # Deliberately omit storage keys, job errors, idempotency keys, and tenant ids.
+        fields = ['report_id', 'name', 'report_type', 'description', 'scope', 'unit', 'audience',
+                  'filters', 'requested_format', 'status', 'file_name', 'expires_at', 'completed_at', 'unit_name', 'audience_name',
+                  'created_at', 'generated_by', 'generated_by_username', 'reviewed_by',
+                  'reviewed_by_username', 'safe_failure_message']
+        read_only_fields = fields
+
+    def get_safe_failure_message(self, obj):
+        return "We couldn't generate this report. Please try again." if obj.status == 'failed' else None
+
+
+class ReportRequestSerializer(serializers.Serializer):
+    report_type = serializers.ChoiceField(choices=[value for value, _ in Reports.REPORT_TYPES])
+    scope = serializers.ChoiceField(choices=[value for value, _ in Reports.SCOPE_CHOICES])
+    name = serializers.CharField(max_length=255, required=False, allow_blank=False)
+    unit_id = serializers.IntegerField(required=False, min_value=1)
+    audience_id = serializers.IntegerField(required=False, min_value=1)
+    start_date = serializers.DateField(required=False, allow_null=True)
+    end_date = serializers.DateField(required=False, allow_null=True)
+    requested_format = serializers.ChoiceField(choices=['csv'], required=False, default='csv')
+
+
+class ReportAudienceListSerializer(serializers.Serializer):
+    audience_id = serializers.IntegerField()
+    name = serializers.CharField()
+    unit_id = serializers.IntegerField()
+    unit_name = serializers.CharField(source='unit.name')
 
 
 class SupportTicketSerializer(serializers.ModelSerializer):

@@ -27,10 +27,10 @@ from api.services.reference_data_service import seed_default_reference_data
 ADMIN_EMAILS = [
     # "brasenekhator@gmail.com",
     "tamaratarealegbe@gmail.com",
-    "emmandurue@gmail.com",
+    # "emmandurue@gmail.com",
     "favour.osunbor12469@gmail.com",
     "mineokah8@gmail.com",
-    "emumejaye2013@gmail.com",
+    # "emumejaye2013@gmail.com",
 ]
 
 DEFAULT_PASSWORD = "12345678"

@@ -17,6 +17,7 @@ from api.services.audit_service import log_tenant_action
 
 
 TENANT_ROUTE_PREFIXES = (
+    "/api/subscription/",
     "/api/organizations/",
     "/api/organization-subscriptions/",
     "/api/billing/",
@@ -29,6 +30,7 @@ TENANT_ROUTE_PREFIXES = (
     "/api/attendance",
     "/api/reports/",
     "/api/organization-modules/",
+    "/api/settings/",
 )
 NON_TENANT_ROUTE_PREFIXES = (
     "/api/auth/",
@@ -202,7 +204,13 @@ def _set_request_context(
 
 
 def attach_tenant_context(request):
-    if hasattr(request, "tenant_scope"):
+    if (
+        hasattr(request, "tenant_scope")
+        and (
+            getattr(request, "organization", None) is not None
+            or not getattr(getattr(request, "user", None), "is_authenticated", False)
+        )
+    ):
         return request
 
     _set_request_context(request)

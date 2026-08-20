@@ -74,7 +74,8 @@ def sync_organization_modules_from_plan(organization, plan_obj):
     if not organization or not plan_obj:
         return
 
-    plan_modules = PlanModule.objects.filter(plan=plan_obj).select_related("module")
+    plan_modules = PlanModule.objects.filter(
+        plan=plan_obj).select_related("module")
     for plan_module in plan_modules:
         OrganizationModules.objects.get_or_create(
             organization=organization,
@@ -119,7 +120,8 @@ def get_filtered_organizations(params):
     status_filter = params.get("status")
     plan_filter = params.get("plan")
 
-    queryset = Organizations.objects.exclude(status="deleted").order_by("-created_at")
+    queryset = Organizations.objects.exclude(
+        status="deleted").order_by("-created_at")
 
     if search:
         queryset = queryset.filter(
@@ -205,7 +207,8 @@ def retrieve_organization(org):
         is_active=True
     ).select_related("user")
 
-    primary_admin = admins.filter(is_primary_admin=True).first() or admins.first()
+    primary_admin = admins.filter(
+        is_primary_admin=True).first() or admins.first()
 
     # ---- Derived Metrics ----
     user_count = OrganizationUsers.objects.filter(
@@ -365,6 +368,11 @@ def create_organization(
     OrganizationUsers.objects.create(
         organization=organization,
         user=admin_user,
+        display_name=" ".join(
+            part for part in (admin_first_name, admin_last_name) if part
+        ).strip(),
+        contact_email=admin_email,
+        access_status='active',
         is_active=True,
         membership_status='active',
         membership_type='owner',
@@ -421,7 +429,8 @@ def update_organization(serializer, org, user):
     org.slug = data.get("slug", org.slug)
     org.subdomain = data.get("subdomain", org.subdomain)
     org.official_email = data.get("official_email", org.official_email)
-    org.organization_type = data.get("organization_type", org.organization_type)
+    org.organization_type = data.get(
+        "organization_type", org.organization_type)
     org.industry_sector = data.get("industry_sector", org.industry_sector)
     org.country = data.get("country", org.country)
     org.city = data.get("city", org.city)

@@ -4,6 +4,7 @@ from . import views
 
 from .views.system_admin.organization_views import SystemAdminOrganizationViewSet
 from .views.system_admin.module_views import SystemAdminModuleViewSet
+from .views.tenant_settings_view import TenantSettingsView, OrganizationSettingsView, EmailChangeView, EmailChangeConfirmView, PasswordChangeView, PasswordResetView
 
 from drf_spectacular.views import (
     SpectacularAPIView,
@@ -52,6 +53,7 @@ router.register(
     views.UnitViewSet,
     basename='units'
 )
+router.register(r'audiences', views.AudienceViewSet, basename='audiences')
 router.register(
     r'users',
     views.UserViewSet,
@@ -62,8 +64,36 @@ router.register(
     views.InvitationViewSet,
     basename='invitations'
 )
+router.register(r'reports', views.ReportViewSet, basename='reports')
 
 urlpatterns = [
+    path('settings/', TenantSettingsView.as_view(), name='tenant-settings'),
+    path('settings/organization/', OrganizationSettingsView.as_view(), name='tenant-settings-organization'),
+    path('settings/account/email-change/', EmailChangeView.as_view(), name='tenant-settings-email-change'),
+    path('settings/account/email-change/confirm/', EmailChangeConfirmView.as_view(), name='tenant-settings-email-change-confirm'),
+    path('settings/account/password-change/', PasswordChangeView.as_view(), name='tenant-settings-password-change'),
+    path('settings/account/password-reset/', PasswordResetView.as_view(), name='tenant-settings-password-reset'),
+    path('subscription/', views.SubscriptionOverviewView.as_view(), name='subscription-overview'),
+    path('subscription/plans/', views.SubscriptionPlanCatalogView.as_view(), name='subscription-plans'),
+    path('subscription/plan-change/', views.SubscriptionPlanChangeView.as_view(), name='subscription-plan-change'),
+    path('subscription/billing-cycle/', views.SubscriptionBillingCycleView.as_view(), name='subscription-billing-cycle'),
+    path('subscription/payment-method/setup/', views.PaymentMethodSetupView.as_view(), name='subscription-payment-method-setup'),
+    path('subscription/payment-method/', views.PaymentMethodView.as_view(), name='subscription-payment-method'),
+    path('subscription/invoices/', views.InvoiceListView.as_view(), name='subscription-invoices'),
+    path('subscription/invoices/<uuid:invoice_id>/download/', views.InvoiceDownloadView.as_view(), name='subscription-invoice-download'),
+    path('webhooks/billing-provider/', views.BillingWebhookView.as_view(), name='billing-provider-webhook'),
+    path('reports/audiences/', views.ReportAudienceListView.as_view(), name='report-audiences'),
+    # Member authentication is intentionally isolated from tenant-admin auth.
+    path('member/auth/register/', views.MemberRegistrationView.as_view(), name='member-register'),
+    path('member/auth/find-organization/', views.MemberOrganizationDiscoveryView.as_view(), name='member-find-organization'),
+    path('member/auth/login/', views.member_login, name='member-login'),
+    path('member/auth/logout/', views.member_logout, name='member-logout'),
+    path('member/auth/me/', views.member_me, name='member-me'),
+    path('member/profile/change-password/', views.member_change_password, name='member-change-password'),
+    path('member/auth/forgot-password/', views.member_forgot_password, name='member-forgot-password'),
+    path('member/auth/reset-password/', views.member_reset_password, name='member-reset-password'),
+    path('member/auth/refresh/', views.MemberTokenRefreshView.as_view(), name='member-token-refresh'),
+
     # Authentication endpoints
     path('auth/register/', views.register_user, name='register'),
     path('auth/login/', views.login_user, name='login'),

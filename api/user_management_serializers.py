@@ -14,6 +14,9 @@ from api.services.user_management_service import (
 from api.services.user_access_service import access_invitation_payload
 
 
+USER_DETAIL_RECENT_ACTIVITY_LIMIT = 5
+
+
 class TenantUserUnitSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
@@ -148,7 +151,9 @@ class TenantUserDetailSerializer(TenantUserListSerializer):
         logs = obj.organization.tenant_audit_logs.filter(
             target_entity_type="user",
             target_entity_id=str(obj.user_id),
-        ).select_related("actor_user")[:10]
+        ).select_related("actor_user").order_by(
+            "-created_at", "-id",
+        )[:USER_DETAIL_RECENT_ACTIVITY_LIMIT]
         return [
             {
                 "id": log.id,
