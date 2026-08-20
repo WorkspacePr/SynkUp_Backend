@@ -271,6 +271,9 @@ unknown or out-of-scope IDs and reports exported/skipped counts in response head
 }
 ```
 
+`last_login` is updated when authentication successfully completes and tokens are issued.
+`recent_activity` contains at most the five newest tenant audit entries for the user.
+
 ### CSV Preview Request and Response
 
 Request is `multipart/form-data` with a `file` field.

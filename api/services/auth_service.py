@@ -37,10 +37,14 @@ from api.models import (
     OrganizationRolePermission,
     OrganizationUserRole,
     OrganizationUsers,
+    OrganizationUserIdentifier,
     Organizations,
     TenantLoginChallenge,
 )
-from api.permissions import user_has_platform_role
+from api.permissions import (
+    is_tenant_admin_membership,
+    user_has_platform_role,
+)
 from api.services.audit_service import log_tenant_action
 from api.services.onboarding_service import get_onboarding_status
 from api.services.platform_audit_service import log_platform_action
@@ -351,19 +355,22 @@ def complete_authenticated_login(
     Records a login session and returns JWT tokens for an already-authenticated user.
     Reused by OTP login and public organization registration auto sign-in.
     """
+    login_at = timezone.now()
+    user.last_login = login_at
+    user.save(update_fields=["last_login"])
 
     LoginSessions.objects.create(
         user=user,
         ip_address=request.META.get("REMOTE_ADDR"),
         device_info=request.META.get("HTTP_USER_AGENT", "")[:255],
-        login_time=timezone.now().isoformat()
+        login_time=login_at.isoformat()
     )
 
     ActivityLogs.objects.create(
         user=user,
         action=activity_action,
         log_type=activity_log_type,
-        timestamp=timezone.now().isoformat(),
+        timestamp=login_at.isoformat(),
         ip_address=request.META.get("REMOTE_ADDR")
     )
 
@@ -604,7 +611,8 @@ def _is_membership_active(membership):
     )
 
 
-def start_tenant_login(email, password, request, *, subdomain=None, remember=False):
+def start_tenant_login(email, password, request, *, subdomain=None, remember=False,
+                       admin_only=False, require_otp=True):
     normalized_email = (email or "").strip().lower()
     normalized_subdomain = normalize_subdomain(subdomain)
 
@@ -714,6 +722,11 @@ def start_tenant_login(email, password, request, *, subdomain=None, remember=Fal
             "access_status": membership.access_status,
         }, 403
 
+    if admin_only and not is_tenant_admin_membership(
+        user, organization=organization, membership=membership
+    ):
+        return {"error": "This account is not authorized for tenant administration."}, 403
+
     if _tenant_admin_password_is_expired(user, membership):
         _log_tenant_login_denied(
             organization=organization,
@@ -729,6 +742,17 @@ def start_tenant_login(email, password, request, *, subdomain=None, remember=Fal
             "reset_required": True,
             "password_expires_in_days": 0,
         }, 403
+
+    if not require_otp:
+        access_summary = get_tenant_access_summary(user, organization, membership)
+        login_result = complete_authenticated_login(
+            user, request, remember=remember,
+            activity_action="User logged in via mobile app",
+            activity_log_type="login", organization=organization,
+            membership=membership, access_summary=access_summary,
+        )
+        context = get_tenant_login_context(user, organization, membership)
+        return {"message": "Login successful", "tokens": login_result["tokens"], **context}, 200
 
     challenge = create_tenant_login_challenge(
         user,
@@ -763,7 +787,30 @@ def start_tenant_login(email, password, request, *, subdomain=None, remember=Fal
     }, 200
 
 
-def verify_tenant_login_otp(challenge_id, code, request):
+def start_member_mobile_login(login_identifier, password, request, *, subdomain, remember=False):
+    """Resolve an email or tenant-scoped staff/matric identifier and issue tokens directly."""
+    identifier = (login_identifier or "").strip()
+    organization = Organizations.objects.filter(subdomain=normalize_subdomain(subdomain)).first()
+    if not organization:
+        return {"error": "Invalid credentials"}, 400
+
+    user = Users.objects.filter(email__iexact=identifier).first()
+    if user is None:
+        identifier_record = OrganizationUserIdentifier.objects.filter(
+            organization=organization,
+            identifier_value__iexact=identifier,
+            is_active=True,
+        ).select_related("user").first()
+        user = identifier_record.user if identifier_record else None
+    if user is None:
+        return {"error": "Invalid credentials"}, 400
+    return start_tenant_login(
+        user.email, password, request, subdomain=organization.subdomain,
+        remember=remember, require_otp=False,
+    )
+
+
+def verify_tenant_login_otp(challenge_id, code, request, *, admin_only=False):
     challenge = validate_tenant_login_challenge(challenge_id)
     if not challenge:
         return {"error": "Invalid or expired challenge."}, 400
@@ -793,6 +840,12 @@ def verify_tenant_login_otp(challenge_id, code, request):
         )
         consume_tenant_login_challenge(challenge_id)
         return {"error": "Tenant membership is no longer active."}, 403
+
+    if admin_only and not is_tenant_admin_membership(
+        user, organization=organization, membership=membership
+    ):
+        consume_tenant_login_challenge(challenge_id)
+        return {"error": "This account is not authorized for tenant administration."}, 403
 
     otp = EmailOTPCodes.objects.filter(
         user=user,
@@ -892,7 +945,7 @@ def verify_tenant_login_otp(challenge_id, code, request):
     }, 200
 
 
-def resend_tenant_login_otp(challenge_id, request):
+def resend_tenant_login_otp(challenge_id, request, *, admin_only=False):
     challenge = validate_tenant_login_challenge(challenge_id)
     if not challenge:
         return {"error": "Invalid or expired challenge."}, 400
@@ -914,6 +967,12 @@ def resend_tenant_login_otp(challenge_id, request):
     if not user.is_active or not _is_membership_active(membership):
         consume_tenant_login_challenge(challenge_id)
         return {"error": "Tenant membership is no longer active."}, 403
+
+    if admin_only and not is_tenant_admin_membership(
+        user, organization=organization, membership=membership
+    ):
+        consume_tenant_login_challenge(challenge_id)
+        return {"error": "This account is not authorized for tenant administration."}, 403
 
     create_email_otp(user, challenge["otp_purpose"])
     log_tenant_action(
@@ -985,6 +1044,26 @@ def logout_user_session_with_refresh(user, request, refresh_token=None):
     return result
 
 
+def change_authenticated_user_password(user, new_password, request):
+    """Update a verified user's password and revoke their active sessions."""
+    changed_at = timezone.now()
+    user.set_password(new_password)
+    user.updated_at = changed_at.isoformat()
+    user.save(update_fields=["password", "password_changed_at", "updated_at"])
+
+    LoginSessions.objects.filter(user=user, logout_time__isnull=True).update(
+        logout_time=changed_at.isoformat()
+    )
+    ActivityLogs.objects.create(
+        user=user,
+        action="User password changed from mobile profile",
+        log_type="security",
+        timestamp=changed_at.isoformat(),
+        ip_address=request.META.get("REMOTE_ADDR"),
+    )
+    return {"message": "Password updated successfully."}
+
+
 # ============================================================
 # PASSWORD RESET REQUEST
 # ============================================================
@@ -1038,6 +1117,7 @@ def _send_tenant_password_reset_email(
     request,
     *,
     success_action,
+    admin_only=False,
 ):
     normalized_email = (email or "").strip().lower()
     normalized_subdomain = normalize_subdomain(subdomain)
@@ -1063,6 +1143,11 @@ def _send_tenant_password_reset_email(
                 actor_user=user,
                 metadata={"membership_id": candidate_membership.pk},
             )
+        return {"message": GENERIC_PASSWORD_RESET_MESSAGE}
+
+    if admin_only and not is_tenant_admin_membership(
+        user, organization=organization, membership=membership
+    ):
         return {"message": GENERIC_PASSWORD_RESET_MESSAGE}
 
     uidb64 = urlsafe_b64encode(force_bytes(user.pk)).decode("utf-8")
@@ -1105,7 +1190,7 @@ def _send_tenant_password_reset_email(
     return {"message": GENERIC_PASSWORD_RESET_MESSAGE}
 
 
-def request_tenant_password_reset(email, subdomain, request):
+def request_tenant_password_reset(email, subdomain, request, *, admin_only=False):
     """
     Sends a tenant-scoped password reset email when the user has active
     membership in the resolved organization. Returns a generic success
@@ -1117,10 +1202,11 @@ def request_tenant_password_reset(email, subdomain, request):
         subdomain,
         request,
         success_action="Requested tenant password reset",
+        admin_only=admin_only,
     )
 
 
-def resend_tenant_password_reset(email, subdomain, request):
+def resend_tenant_password_reset(email, subdomain, request, *, admin_only=False):
     """
     Resends a tenant-scoped password reset email when the user still has
     active membership in the resolved organization. Returns a generic
@@ -1132,6 +1218,7 @@ def resend_tenant_password_reset(email, subdomain, request):
         subdomain,
         request,
         success_action="Resent tenant password reset",
+        admin_only=admin_only,
     )
 
 
@@ -1176,7 +1263,8 @@ def reset_password(uidb64, token, new_password, request):
     return {"message": "Password reset successful"}, 200
 
 
-def reset_tenant_password(uidb64, token, new_password, subdomain, request):
+def reset_tenant_password(uidb64, token, new_password, subdomain, request,
+                          *, admin_only=False):
     """
     Validates a tenant-scoped reset token, rechecks active membership in the
     resolved organization, and updates the user's password.
@@ -1206,6 +1294,11 @@ def reset_tenant_password(uidb64, token, new_password, subdomain, request):
             metadata={"membership_id": getattr(candidate_membership, "pk", None)},
         )
         return {"error": "Tenant membership is not active."}, 403
+
+    if admin_only and not is_tenant_admin_membership(
+        user, organization=organization, membership=membership
+    ):
+        return {"error": "This account is not authorized for tenant administration."}, 403
 
     if not token_generator.check_token(user, token):
         log_tenant_action(

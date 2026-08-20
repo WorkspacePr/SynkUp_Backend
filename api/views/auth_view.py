@@ -330,6 +330,7 @@ def tenant_login_user(request):
         request,
         subdomain=organization_hint.get("subdomain"),
         remember=bool(serializer.validated_data.get("remember", False)),
+        admin_only=True,
     )
     return Response(result, status=status_code)
 
@@ -349,6 +350,7 @@ def verify_tenant_login_user_otp(request):
         serializer.validated_data["challenge_id"],
         serializer.validated_data["code"],
         request,
+        admin_only=True,
     )
     return Response(result, status=status_code)
 
@@ -367,6 +369,7 @@ def resend_tenant_login_user_otp(request):
     result, status_code = resend_tenant_login_otp(
         serializer.validated_data["challenge_id"],
         request,
+        admin_only=True,
     )
     return Response(result, status=status_code)
 
@@ -386,6 +389,7 @@ def request_tenant_password_reset_view(request):
         serializer.validated_data["email"],
         serializer.validated_data["organization_hint"]["subdomain"],
         request,
+        admin_only=True,
     )
     return Response(result)
 
@@ -405,6 +409,7 @@ def resend_tenant_password_reset_view(request):
         serializer.validated_data["email"],
         serializer.validated_data["organization_hint"]["subdomain"],
         request,
+        admin_only=True,
     )
     return Response(result)
 
@@ -426,6 +431,7 @@ def reset_tenant_password_view(request):
         serializer.validated_data["new_password"],
         serializer.validated_data["organization_hint"]["subdomain"],
         request,
+        admin_only=True,
     )
     return Response(result, status=status_code)
 

@@ -338,6 +338,17 @@ def _build_user_from_invitation(invitation, validated_data):
     return user, None
 
 
+def _build_accept_invitation_success_payload(invitation, user, *, created_user, already_accepted=False):
+    return {
+        "message": "Invitation already accepted." if already_accepted else "Invitation accepted successfully",
+        "invitation_id": invitation.invite_id,
+        "organization_id": invitation.organization_id,
+        "user_id": user.user_id,
+        "created_user": created_user,
+        "already_accepted": already_accepted,
+    }
+
+
 @transaction.atomic
 def accept_invitation(token, validated_data, acting_user=None, request=None):
     invitation = get_invitation_by_token(token)
@@ -399,6 +410,16 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
             request=request,
         )
         return {"error": "Invitation has expired."}, 400
+    if invitation.status == Invitations.STATUS_ACCEPTED:
+        existing_user = Users.objects.filter(email__iexact=invitation.invited_email).first()
+        if existing_user is not None:
+            return _build_accept_invitation_success_payload(
+                invitation,
+                existing_user,
+                created_user=False,
+                already_accepted=True,
+            ), 200
+        return {"error": "Invitation is already accepted."}, 400
     if invitation.status != Invitations.STATUS_PENDING:
         return {"error": f"Invitation is already {invitation.status}."}, 400
 
@@ -567,13 +588,11 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
             metadata={"invitation_id": invitation.invite_id},
         )
 
-    return {
-        "message": "Invitation accepted successfully",
-        "invitation_id": invitation.invite_id,
-        "organization_id": invitation.organization_id,
-        "user_id": user.user_id,
-        "created_user": created,
-    }, 200
+    return _build_accept_invitation_success_payload(
+        invitation,
+        user,
+        created_user=created,
+    ), 200
 
 
 @transaction.atomic
