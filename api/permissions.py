@@ -21,6 +21,12 @@ TENANT_UNIT_ADMIN = "Unit Admin"
 TENANT_AUDIENCE_ADMIN = "Audience Admin"
 TENANT_READ_ONLY_ADMIN = "Read-Only Admin"
 TENANT_MEMBER = "Member"
+TENANT_ADMIN_ROLES = {
+    TENANT_SUPER_ADMIN,
+    TENANT_UNIT_ADMIN,
+    TENANT_AUDIENCE_ADMIN,
+    TENANT_READ_ONLY_ADMIN,
+}
 ACTIVE_MEMBERSHIP_STATUS = "active"
 TENANT_ROLE_RANK = {
     TENANT_MEMBER: 10,
@@ -126,6 +132,18 @@ def user_has_organization_role(user, organization, role_names=None, unit=None, a
             return True
 
     return False
+
+
+def is_tenant_admin_membership(user, organization=None, membership=None):
+    """Return whether an active tenant membership has an administrator role."""
+    membership = membership or get_active_membership(user, organization=organization)
+    if not membership:
+        return False
+    return OrganizationUserRole.objects.filter(
+        user=user,
+        organization_id=membership.organization_id,
+        role__name__in=TENANT_ADMIN_ROLES,
+    ).exists()
 
 
 def get_user_organization_role_assignments(user, organization):
@@ -441,6 +459,21 @@ class IsActiveOrganizationMember(permissions.BasePermission):
         if hasattr(obj, 'organization_id'):
             return ensure_active_membership(request.user, obj.organization_id)
         return False
+
+
+class IsActiveMobileTenantUser(BasePermission):
+    """Requires an active tenant-scoped token for the mobile app surface."""
+
+    def has_permission(self, request, view):
+        token = getattr(request, "auth", None)
+        organization_id = token.get("organization_id") if token else None
+        if not organization_id:
+            return False
+        membership = get_active_membership(request.user, organization=organization_id)
+        if not membership:
+            return False
+        request.member_membership = membership
+        return True
 
 
 class TenantSuperAdminPermission(BasePermission):

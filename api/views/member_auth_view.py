@@ -1,0 +1,162 @@
+"""Isolated mobile authentication endpoints for active tenant users."""
+
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenRefreshView
+
+from api.models import Users
+from api.docs.auth_docs import (
+    member_change_password_docs,
+    member_login_docs,
+    member_logout_docs,
+    member_me_docs,
+    member_password_reset_confirm_docs,
+    member_password_reset_request_docs,
+    member_register_docs,
+    member_resend_otp_docs,
+    member_token_refresh_docs,
+    member_verify_otp_docs,
+)
+from api.permissions import IsActiveMobileTenantUser, get_active_membership
+from api.serializers import (
+    MemberChangePasswordSerializer,
+    MemberMobileLoginSerializer,
+    TenantPasswordResetConfirmSerializer,
+    TenantPasswordResetRequestSerializer,
+    UserSerializer,
+)
+from api.services.auth_service import (
+    change_authenticated_user_password,
+    get_tenant_login_context,
+    request_tenant_password_reset,
+    reset_tenant_password,
+    start_member_mobile_login,
+)
+from api.views.auth_view import RememberMeTokenRefreshSerializer
+from api.views.user_view import UserAccountSetupView
+
+
+class MemberTokenRefreshSerializer(RememberMeTokenRefreshSerializer):
+    """Refresh only tokens belonging to an active mobile tenant user."""
+
+    def validate(self, attrs):
+        refresh = RefreshToken(attrs["refresh"])
+        user = Users.objects.filter(user_id=refresh.get("user_id")).first()
+        organization_id = refresh.get("organization_id")
+        if not user or not organization_id or not get_active_membership(user, organization=organization_id):
+            from rest_framework.exceptions import AuthenticationFailed
+            raise AuthenticationFailed("This refresh token is not authorized for mobile authentication.")
+        password_changed_at = getattr(user, "password_changed_at", None)
+        if password_changed_at and refresh.get("iat", 0) < int(password_changed_at.timestamp()):
+            from rest_framework.exceptions import AuthenticationFailed
+            raise AuthenticationFailed("This refresh token is no longer valid.")
+        return super().validate(attrs)
+
+
+@member_token_refresh_docs
+class MemberTokenRefreshView(TokenRefreshView):
+    serializer_class = MemberTokenRefreshSerializer
+
+
+@member_register_docs
+class MemberRegistrationView(UserAccountSetupView):
+    """Delegates member registration to the existing invitation setup flow."""
+
+    def post(self, request):
+        token = request.data.get("token")
+        if not token:
+            return Response({"token": ["An invitation token is required."]}, status=400)
+        return super().post(request, token)
+
+
+@member_login_docs
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+def member_login(request):
+    serializer = MemberMobileLoginSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    result, status_code = start_member_mobile_login(
+        serializer.validated_data["login_identifier"], serializer.validated_data["password"],
+        request, subdomain=serializer.validated_data["organization_identifier"],
+        remember=bool(serializer.validated_data.get("remember", False)),
+    )
+    return Response(result, status=status_code)
+
+
+member_login.throttle_scope = "tenant_login"
+
+
+@member_logout_docs
+@api_view(["POST"])
+@permission_classes([IsActiveMobileTenantUser])
+def member_logout(request):
+    # Import locally to keep this module dependent on the shared logout service only.
+    from api.services.auth_service import logout_user_session_with_refresh
+    return Response(logout_user_session_with_refresh(
+        request.user, request, refresh_token=request.data.get("refresh")
+    ))
+
+
+@member_me_docs
+@api_view(["GET"])
+@permission_classes([IsActiveMobileTenantUser])
+def member_me(request):
+    return Response({
+        "user": UserSerializer(request.user).data,
+        **get_tenant_login_context(request.user, request.member_membership.organization,
+                                   request.member_membership),
+    })
+
+
+@member_change_password_docs
+@api_view(["POST"])
+@permission_classes([IsActiveMobileTenantUser])
+def member_change_password(request):
+    serializer = MemberChangePasswordSerializer(
+        data=request.data,
+        context={"request": request},
+    )
+    serializer.is_valid(raise_exception=True)
+    return Response(change_authenticated_user_password(
+        request.user,
+        serializer.validated_data["new_password"],
+        request,
+    ))
+
+
+@member_password_reset_request_docs
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+def member_forgot_password(request):
+    serializer = TenantPasswordResetRequestSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    return Response(request_tenant_password_reset(
+        serializer.validated_data["email"],
+        serializer.validated_data["organization_hint"]["subdomain"], request,
+    ))
+
+
+member_forgot_password.throttle_scope = "tenant_password_reset_request"
+
+
+@member_password_reset_confirm_docs
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
+def member_reset_password(request):
+    serializer = TenantPasswordResetConfirmSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    result, status_code = reset_tenant_password(
+        serializer.validated_data["uid"], serializer.validated_data["token"],
+        serializer.validated_data["new_password"],
+        serializer.validated_data["organization_hint"]["subdomain"], request,
+    )
+    return Response(result, status=status_code)
+
+
+member_reset_password.throttle_scope = "tenant_password_reset_confirm"

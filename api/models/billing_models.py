@@ -3,6 +3,7 @@ Billing Models
 Payment and billing management with statistics tracking
 """
 from django.db import models
+import uuid
 
 
 class Billing(models.Model):
@@ -175,3 +176,63 @@ class BillingHistory(models.Model):
     
     def __str__(self):
         return f"{self.organization.name} - {self.snapshot_date} ({self.snapshot_type})"
+
+
+class OrganizationPaymentMethod(models.Model):
+    organization = models.OneToOneField(
+        'Organizations', on_delete=models.CASCADE, related_name='payment_method'
+    )
+    provider = models.CharField(max_length=50, default='mock')
+    provider_customer_ref = models.CharField(max_length=255, blank=True)
+    provider_payment_method_ref = models.CharField(max_length=255)
+    brand = models.CharField(max_length=50, blank=True)
+    last4 = models.CharField(max_length=4, blank=True)
+    expiry_month = models.PositiveSmallIntegerField(null=True, blank=True)
+    expiry_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    is_default = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'organization_payment_methods'
+
+
+class Invoice(models.Model):
+    STATUS_CHOICES = [('draft', 'Draft'), ('open', 'Open'), ('paid', 'Paid'), ('void', 'Void'), ('uncollectible', 'Uncollectible')]
+    invoice_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey('Organizations', on_delete=models.CASCADE, related_name='invoices')
+    subscription = models.ForeignKey('OrganizationSubscription', on_delete=models.SET_NULL, null=True, blank=True, related_name='invoices')
+    provider = models.CharField(max_length=50, default='mock')
+    provider_invoice_ref = models.CharField(max_length=255, unique=True)
+    number = models.CharField(max_length=100, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
+    currency = models.CharField(max_length=3, default='NGN')
+    amount_due = models.DecimalField(max_digits=12, decimal_places=2)
+    amount_paid = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    period_start = models.DateTimeField(null=True, blank=True)
+    period_end = models.DateTimeField(null=True, blank=True)
+    issued_at = models.DateTimeField()
+    paid_at = models.DateTimeField(null=True, blank=True)
+    provider_download_url = models.URLField(max_length=1000, blank=True)
+    provider_receipt_url = models.URLField(max_length=1000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'subscription_invoices'
+        ordering = ['-issued_at', '-created_at']
+        indexes = [models.Index(fields=['organization', '-issued_at'])]
+
+
+class BillingWebhookEvent(models.Model):
+    provider = models.CharField(max_length=50)
+    provider_event_id = models.CharField(max_length=255)
+    event_type = models.CharField(max_length=100)
+    payload = models.JSONField(default=dict)
+    processed_at = models.DateTimeField(null=True, blank=True)
+    processing_error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'billing_webhook_events'
+        constraints = [models.UniqueConstraint(fields=['provider', 'provider_event_id'], name='uniq_billing_provider_event')]

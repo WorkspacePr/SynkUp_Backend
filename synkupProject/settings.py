@@ -155,6 +155,12 @@ STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.getenv("MEDIA_ROOT", os.path.join(BASE_DIR, 'media'))
+# Reports are never served through MEDIA_URL. Set REPORT_STORAGE_CLASS to a
+# private object-storage backend in production, or REPORT_STORAGE_ROOT locally.
+REPORT_STORAGE_ROOT = os.getenv("REPORT_STORAGE_ROOT", str(BASE_DIR / 'private_reports'))
+REPORT_STORAGE_CLASS = os.getenv("REPORT_STORAGE_CLASS", "") or None
+BILLING_PROVIDER = os.getenv("BILLING_PROVIDER", "mock")
+BILLING_WEBHOOK_SECRET = os.getenv("BILLING_WEBHOOK_SECRET", "local-mock-webhook-secret")
 
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
@@ -201,6 +207,7 @@ REST_FRAMEWORK = {
         "registration_verification_resend": "5/hour",
         "registration_verification_verify": "10/hour",
         "registration_create_organization": "10/hour",
+        "settings_email_change": "5/hour",
     },
 }
 

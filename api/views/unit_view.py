@@ -423,7 +423,7 @@ class UnitViewSet(viewsets.ModelViewSet):
         self._sync_unit_admins(
             unit,
             assigned_admin_ids,
-            allow_empty=unit.status != "active",
+            allow_empty=True,
             reason="Initial unit admin assignment during unit creation",
             move_memberships_to_unit=True,
         )

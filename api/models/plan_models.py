@@ -35,6 +35,8 @@ class Plan(models.Model):
         default=0,
         help_text="Maximum number of users allowed for this plan"
     )
+    feature_tier = models.CharField(max_length=50, default='basic')
+    entitlements = models.JSONField(default=dict, blank=True)
     
     # Modules - Many-to-Many relationship
     modules = models.ManyToManyField(

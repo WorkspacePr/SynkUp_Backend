@@ -116,7 +116,8 @@ tenant_login_docs = extend_schema(
     tags=["Tenant Authentication"],
     summary="Start tenant login with OTP",
     description=(
-        "Validates a tenant-scoped login request and sends a one-time password challenge for that tenant context. "
+        "Validates a tenant-administrator login request and sends a one-time password challenge for that tenant context. "
+        "Members cannot use this admin-website authentication surface. "
         "If the user is a tenant administrator or owner and their password is older than the configured monthly "
         "security window, this endpoint returns `password_change_required` instead of starting login. "
         "Use `POST /api/auth/tenant/password-reset/request/` to start the password change flow and "
@@ -140,7 +141,7 @@ tenant_login_docs = extend_schema(
 tenant_verify_otp_docs = extend_schema(
     tags=["Tenant Authentication"],
     summary="Verify tenant login OTP",
-    description="Verifies the tenant-scoped OTP challenge and returns authenticated tokens for the resolved tenant.",
+    description="Verifies a tenant-administrator OTP challenge and returns authenticated tokens for the resolved tenant. Members are denied.",
     request=TenantLoginVerifyRequest,
     responses={
         200: TenantLoginVerifyResponse,
@@ -156,7 +157,7 @@ tenant_verify_otp_docs = extend_schema(
 tenant_resend_otp_docs = extend_schema(
     tags=["Tenant Authentication"],
     summary="Resend tenant login OTP",
-    description="Resends the OTP challenge for an in-progress tenant login flow.",
+    description="Resends an OTP challenge for an in-progress tenant-administrator login flow. Members are denied.",
     request=TenantLoginResendRequest,
     responses={
         200: SimpleMessageResponse,
@@ -187,7 +188,7 @@ tenant_password_reset_request_docs = extend_schema(
     tags=["Tenant Authentication"],
     summary="Request tenant password reset",
     description=(
-        "Sends a tenant-scoped password reset link when the account has active membership in the resolved organization. "
+        "Sends a tenant-administrator password reset link when the account has an active administrator membership in the resolved organization. "
         "This is also the recovery entrypoint for tenant administrators whose password has expired."
     ),
     request=TenantPasswordResetRequest,
@@ -201,7 +202,7 @@ tenant_password_reset_request_docs = extend_schema(
 tenant_password_reset_resend_docs = extend_schema(
     tags=["Tenant Authentication"],
     summary="Resend tenant password reset link",
-    description="Resends a tenant-scoped password reset link when the account still has active membership in the resolved organization.",
+    description="Resends a tenant-administrator password reset link when the account still has active administrator membership in the resolved organization.",
     request=TenantPasswordResetResendRequest,
     responses={200: PasswordResetSimpleResponse},
 )
@@ -214,7 +215,7 @@ tenant_password_reset_confirm_docs = extend_schema(
     tags=["Tenant Authentication"],
     summary="Confirm tenant password reset",
     description=(
-        "Validates a tenant-scoped password reset token and updates the password only when the organization membership is still active. "
+        "Validates a tenant-administrator password reset token and updates the password only when administrator membership is still active. "
         "Use this endpoint to complete an expired-password change after a tenant login attempt returns `password_change_required`."
     ),
     request=TenantPasswordResetConfirmRequest,
@@ -222,6 +223,156 @@ tenant_password_reset_confirm_docs = extend_schema(
         200: SimpleMessageResponse,
         400: OpenApiResponse(description="Invalid reset request"),
         403: OpenApiResponse(description="Tenant password reset denied"),
+    },
+)
+
+# ------------------------------------------------------------
+# Member Authentication (Mobile)
+# ------------------------------------------------------------
+member_login_docs = extend_schema(
+    tags=["Member Authentication"],
+    summary="Log in to the member mobile app",
+    description=(
+        "Resolves the tenant, validates an email or staff/matric identifier and password, and issues JWT tokens directly. "
+        "This mobile authentication surface accepts any active tenant membership, including Members and tenant administrators."
+    ),
+    request={"application/json": {"type": "object", "required": ["organization_identifier", "login_identifier", "password"], "properties": {
+        "organization_identifier": {"type": "string"}, "login_identifier": {"type": "string"},
+        "password": {"type": "string", "format": "password"}, "remember": {"type": "boolean"},
+    }}},
+    responses={
+        200: TenantLoginStep1Response,
+        400: OpenApiResponse(description="Invalid member login request"),
+        403: OpenApiResponse(description="Tenant membership is not active"),
+    },
+)
+
+member_discovery_docs = extend_schema(
+    tags=["Member Authentication"],
+    summary="Find member mobile organization",
+    description="Normalizes an organization identifier, resolves the organization, and returns only branding and supported authentication methods before mobile login.",
+    request=TenantDiscoveryRequest,
+    responses={
+        200: TenantDiscoveryResponse,
+        400: OpenApiResponse(description="Invalid organization identifier"),
+        403: OpenApiResponse(description="Organization suspended"),
+        404: OpenApiResponse(description="Organization not found"),
+    },
+)
+
+member_register_docs = extend_schema(
+    tags=["Member Authentication"],
+    summary="Complete member mobile account setup",
+    description="Accepts an existing user-access invitation and completes the invitation-backed mobile account setup flow.",
+    request={
+        "application/json": {
+            "type": "object",
+            "required": ["token"],
+            "properties": {
+                "token": {"type": "string"},
+                "password": {"type": "string", "format": "password"},
+                "password_confirm": {"type": "string", "format": "password"},
+            },
+        }
+    },
+    responses={200: SimpleMessageResponse, 400: OpenApiResponse(description="Invalid invitation or setup request")},
+)
+
+member_token_refresh_docs = extend_schema(
+    tags=["Member Authentication"],
+    summary="Refresh member mobile token",
+    description="Rotates a refresh token only when its user still has active tenant membership.",
+    request={
+        "application/json": {
+            "type": "object",
+            "required": ["refresh"],
+            "properties": {"refresh": {"type": "string"}},
+        }
+    },
+    responses={200: OpenApiResponse(description="New access token and, when rotation is enabled, refresh token")},
+)
+
+member_change_password_docs = extend_schema(
+    tags=["Member Authentication"],
+    summary="Change current mobile user password",
+    description=(
+        "Requires an active mobile tenant token. Confirms the current password, applies the configured password policy, "
+        "and revokes active sessions and older mobile refresh tokens."
+    ),
+    request={
+        "application/json": {
+            "type": "object",
+            "required": ["current_password", "new_password", "new_password_confirm"],
+            "properties": {
+                "current_password": {"type": "string", "format": "password"},
+                "new_password": {"type": "string", "format": "password"},
+                "new_password_confirm": {"type": "string", "format": "password"},
+            },
+        }
+    },
+    responses={
+        200: SimpleMessageResponse,
+        400: OpenApiResponse(description="Invalid current password or new password"),
+        401: OpenApiResponse(description="Authentication credentials were not provided or are invalid"),
+        403: OpenApiResponse(description="Tenant membership is not active"),
+    },
+)
+
+member_verify_otp_docs = extend_schema(
+    tags=["Member Authentication"],
+    summary="Verify member mobile login OTP",
+    description="Verifies the mobile tenant OTP challenge and returns authenticated tenant tokens.",
+    request=TenantLoginVerifyRequest,
+    responses={
+        200: TenantLoginVerifyResponse,
+        400: OpenApiResponse(description="Invalid or expired member login OTP"),
+        403: OpenApiResponse(description="Tenant membership is not active"),
+    },
+)
+
+member_resend_otp_docs = extend_schema(
+    tags=["Member Authentication"],
+    summary="Resend member mobile login OTP",
+    description="Resends the OTP challenge for an in-progress mobile tenant login flow.",
+    request=TenantLoginResendRequest,
+    responses={
+        200: SimpleMessageResponse,
+        400: OpenApiResponse(description="Invalid or expired member login challenge"),
+        403: OpenApiResponse(description="Tenant membership is not active"),
+    },
+)
+
+member_logout_docs = extend_schema(
+    tags=["Member Authentication"],
+    summary="Log out the current mobile tenant user",
+    description="Logs out an authenticated mobile tenant user and blacklists a supplied refresh token when supported.",
+    responses={200: SimpleMessageResponse},
+)
+
+member_me_docs = extend_schema(
+    tags=["Member Authentication"],
+    summary="Get current mobile tenant user",
+    description="Returns the authenticated user, tenant membership, access summary, onboarding summary, and redirect target.",
+    responses={200: TenantLoginVerifyResponse},
+)
+
+member_password_reset_request_docs = extend_schema(
+    tags=["Member Authentication"],
+    summary="Request member mobile password reset",
+    description="Sends a tenant-scoped password reset link for an active mobile tenant membership.",
+    request=TenantPasswordResetRequest,
+    responses={200: PasswordResetSimpleResponse},
+)
+
+member_password_reset_confirm_docs = extend_schema(
+    tags=["Member Authentication"],
+    summary="Confirm member mobile password reset",
+    description="Validates a tenant-scoped password reset token and updates the password when mobile tenant membership is active.",
+    request=TenantPasswordResetConfirmRequest,
+    responses={
+        200: SimpleMessageResponse,
+        400: OpenApiResponse(description="Invalid reset request"),
+        403: OpenApiResponse(description="Tenant membership is not active"),
     },
 )
 

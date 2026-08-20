@@ -1062,6 +1062,9 @@ class OrganizationRegistrationVerificationTests(APITestCase):
         self.assertTrue(membership.is_primary_admin)
         self.assertEqual(membership.membership_type, "owner")
         self.assertEqual(membership.membership_status, "active")
+        self.assertEqual(membership.display_name, "Ada Okafor")
+        self.assertEqual(membership.contact_email, "admin@example.com")
+        self.assertEqual(membership.access_status, "active")
 
     def test_public_create_organization_creates_onboarding(self):
         token = self._verified_token()
@@ -1442,6 +1445,9 @@ class PhaseOneAndTwoSecurityTests(APITestCase):
         self.assertTrue(membership.is_primary_admin)
         self.assertEqual(membership.membership_status, "active")
         self.assertEqual(membership.membership_type, "owner")
+        self.assertEqual(membership.display_name, "Ada Okafor")
+        self.assertEqual(membership.contact_email, "ada@acme.test")
+        self.assertEqual(membership.access_status, "active")
         self.assertTrue(
             OrganizationUserRole.objects.filter(
                 organization=organization,

@@ -305,7 +305,11 @@ bulk_export_users_docs = extend_schema(
 retrieve_user_docs = extend_schema(
     tags=[USER_TAG],
     summary="Retrieve tenant user",
-    description="Returns the full tenant profile, audiences, attendance summary, recent activity, and available actions.",
+    description=(
+        "Returns the full tenant profile, last successful login, audiences, "
+        "attendance summary, the five most recent user audit activities, and "
+        "available actions."
+    ),
     parameters=[USER_ID_PARAMETER],
     responses={
         200: TenantUserDetailSerializer,

@@ -22,6 +22,16 @@ from .auth_view import (
     reset_password,
     profile
 )
+from .member_auth_view import (
+    MemberRegistrationView,
+    MemberTokenRefreshView,
+    member_login,
+    member_logout,
+    member_me,
+    member_change_password,
+    member_forgot_password,
+    member_reset_password,
+)
 
 # User management views
 from .user_view import (
@@ -36,6 +46,7 @@ from .organization_view import (
 )
 from .organization_module_view import OrganizationModuleViewSet
 from .unit_view import UnitViewSet
+from .audience_view import AudienceViewSet
 
 # Module views
 from .module_view import ModuleViewSet
@@ -43,6 +54,11 @@ from .module_view import ModuleViewSet
 # Billing views
 from .billing_view import BillingViewSet
 from .organization_subscription_view import OrganizationSubscriptionViewSet
+from .subscription_billing_view import (
+    SubscriptionOverviewView, SubscriptionPlanCatalogView, SubscriptionPlanChangeView,
+    SubscriptionBillingCycleView, PaymentMethodSetupView, PaymentMethodView,
+    InvoiceListView, InvoiceDownloadView, BillingWebhookView,
+)
 from .utility_view import (
     OrganizationAccessView,
     CurrentOrganizationSubscriptionView,
@@ -75,6 +91,7 @@ from .onboarding_registration_view import (
     RegistrationCreateOrganizationView,
 )
 from .tenant_discovery_view import TenantDiscoveryView
+from .member_discovery_view import MemberOrganizationDiscoveryView
 from .reference_data_view import (
     ReferenceDataListView,
     ReferenceDataCategoryDetailView,
@@ -99,6 +116,7 @@ from .permission_view import (
 
 # Report views
 from .report_view import ReportViewSet
+from .report_audience_view import ReportAudienceListView
 
 # Support views
 from .support_view import SupportTicketViewSet
@@ -142,6 +160,7 @@ __all__ = [
     'request_password_reset',
     'reset_password',
     'profile',
+    'member_change_password',
     
     # Users
     'UserViewSet',
@@ -204,6 +223,7 @@ __all__ = [
     
     # Reports
     'ReportViewSet',
+    'ReportAudienceListView',
     
     # Support
     'SupportTicketViewSet',
