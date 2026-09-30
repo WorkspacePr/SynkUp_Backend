@@ -79,3 +79,7 @@ class AttendanceSessionViewSet(viewsets.ModelViewSet):
         session.status = "closed"
         session.save()
         return Response({"message": "Session closed"})
+
+# Compatibility import for callers of the retired unversioned view. New routing is
+# exclusively under /api/v1/sessions/.
+from .session_view import SessionViewSet as AttendanceSessionViewSet
