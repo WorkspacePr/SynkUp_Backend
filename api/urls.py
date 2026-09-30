@@ -5,6 +5,9 @@ from . import views
 from .views.system_admin.organization_views import SystemAdminOrganizationViewSet
 from .views.system_admin.module_views import SystemAdminModuleViewSet
 from .views.tenant_settings_view import TenantSettingsView, OrganizationSettingsView, EmailChangeView, EmailChangeConfirmView, PasswordChangeView, PasswordResetView
+from .views.session_view import SessionViewSet
+from .views.attendance_checkin_view import AttendanceCheckInView
+from .views.attendance_correction_view import AttendanceCorrectionView
 
 from drf_spectacular.views import (
     SpectacularAPIView,
@@ -65,8 +68,11 @@ router.register(
     basename='invitations'
 )
 router.register(r'reports', views.ReportViewSet, basename='reports')
+router.register(r'v1/sessions', SessionViewSet, basename='v1-sessions')
 
 urlpatterns = [
+    path('v1/attendance/check-in/', AttendanceCheckInView.as_view(), name='v1-attendance-check-in'),
+    path('v1/sessions/<uuid:session_id>/attendance/<uuid:record_id>/correct/', AttendanceCorrectionView.as_view(), name='v1-attendance-correct'),
     path('settings/', TenantSettingsView.as_view(), name='tenant-settings'),
     path('settings/organization/', OrganizationSettingsView.as_view(), name='tenant-settings-organization'),
     path('settings/account/email-change/', EmailChangeView.as_view(), name='tenant-settings-email-change'),
