@@ -161,6 +161,8 @@ REPORT_STORAGE_ROOT = os.getenv("REPORT_STORAGE_ROOT", str(BASE_DIR / 'private_r
 REPORT_STORAGE_CLASS = os.getenv("REPORT_STORAGE_CLASS", "") or None
 BILLING_PROVIDER = os.getenv("BILLING_PROVIDER", "mock")
 BILLING_WEBHOOK_SECRET = os.getenv("BILLING_WEBHOOK_SECRET", "local-mock-webhook-secret")
+QR_SIGNING_KEY = os.getenv("QR_SIGNING_KEY", "")
+QR_CLOCK_SKEW_SECONDS = int(os.getenv("QR_CLOCK_SKEW_SECONDS", "3"))
 
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
@@ -206,6 +208,8 @@ REST_FRAMEWORK = {
         "registration_verification_send": "5/hour",
         "registration_verification_resend": "5/hour",
         "registration_verification_verify": "10/hour",
+        "attendance_check_in": "30/minute",
+        "attendance_qr": "120/minute",
         "registration_create_organization": "10/hour",
         "settings_email_change": "5/hour",
     },

@@ -28,6 +28,8 @@ TENANT_ROUTE_PREFIXES = (
     "/api/users/",
     "/api/audiences/",
     "/api/attendance",
+    "/api/v1/sessions/",
+    "/api/v1/attendance/",
     "/api/reports/",
     "/api/organization-modules/",
     "/api/settings/",

@@ -14,13 +14,13 @@ env/
 *.pyc
 *.sqlite3
 db.sqlite3
+temp_auto_push.bat
 
 # Media
 /media/
 staticfiles/
 
 # VSCode
-.vscode/
 
 # Environment variables
 .env
@@ -32,3 +32,5 @@ staticfiles/
 # OS files
 .DS_Store
 Thumbs.db
+.gitignore
+branch_structure.json

@@ -111,9 +111,9 @@ from .support_models import SupportTickets
 from .plan_models import Plan, PlanModule
 
 # Attendance models
-from .attendance_models import (
-    AttendanceSession,
-    AttendanceRecord,
+from .session_models import (
+    AttendanceSession, AttendanceRecord, AttendanceQRToken,
+    AttendanceRejectionEvent, SessionRealtimeEvent,
 )
 
 # Export all models for easy importing
@@ -155,6 +155,9 @@ __all__ = [
     # Attendance models
     'AttendanceSession',
     'AttendanceRecord',
+    'AttendanceQRToken',
+    'AttendanceRejectionEvent',
+    'SessionRealtimeEvent',
 
     # Security models
     'LoginSessions',
