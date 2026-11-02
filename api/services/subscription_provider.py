@@ -43,8 +43,8 @@ class MockBillingProvider(BillingProvider):
 
     def verify_webhook(self, raw_body, signature):
         secret = settings.BILLING_WEBHOOK_SECRET
-        if not secret:
-            raise ImproperlyConfigured('BILLING_WEBHOOK_SECRET must be configured.')
+        if not secret or (not settings.DEBUG and secret == 'local-mock-webhook-secret'):
+            raise ImproperlyConfigured('A private BILLING_WEBHOOK_SECRET must be configured outside development.')
         expected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
         if not signature or not hmac.compare_digest(signature, expected):
             raise BillingProviderError('Invalid webhook signature.')

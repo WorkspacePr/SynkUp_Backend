@@ -31,7 +31,10 @@ staticfiles/
 # OS files
 .DS_Store
 Thumbs.db
-branch_structure.json
-temp_auto_push.bat
-temp_interactive_push.bat
 .gitignore
+
+# Generated environments and local data
+**/.venv/
+**/__pycache__/
+*.py[cod]
+.env
