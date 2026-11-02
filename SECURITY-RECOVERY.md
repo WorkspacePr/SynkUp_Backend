@@ -1,0 +1,11 @@
+# Backend security recovery
+
+Prepared 2 November 2026 for main, develop, staging and feature/user. Preserved Git mirrors retain original branches and objects. Known worm files and automatic editor configuration are omitted, together with the committed virtual environment, bytecode caches and logs. Install a fresh environment from requirements.txt; never reuse the committed environment from history.
+
+Compatible security updates pin Django 6.1.1, DRF 3.18.2, PyJWT 2.15.0, certifi 2026.10.18, idna 3.15, sqlparse 0.6.0 and urllib3 2.8.0. The installed dependency audit reports zero known vulnerabilities at validation time. Refresh-token rotation now enables Simple JWT blacklisting; production billing verification refuses the public development secret; production session/CSRF cookies are secure. Four new security regression tests pass. See https://django-rest-framework-simplejwt.readthedocs.io/en/stable/blacklist_app.html for blacklist migration requirements.
+
+DEPLOYMENT REVIEW REQUIRED: enabling the blacklist app requires its standard database migrations. No production database or migration was touched here. Review and back up your database before any live migration. The full suite ran 309 cases: 43 failures and 45 errors remain. Exactly the same 88 cases failed in a sanitized original-source/original-dependency baseline of 305 cases under the same isolated test configuration; no new failing cases appeared. Migration dry-run still detects the same pre-existing model/migration differences. These findings are not waived or represented as passing.
+
+Basic Django checks pass. Deployment checks report 39 warnings, mainly API schema documentation plus missing HSTS/HTTPS redirect configuration. Confirm HTTPS enforcement at your trusted proxy and choose an appropriate domain/HSTS policy before production. No irreversible HSTS policy was imposed. Billing currently has a mock adapter, not a completed production payment processor.
+
+Tests used an in-memory SQLite database, fixture credentials, local email storage, a test-only fast password hasher and blocked outbound sockets. They do not validate your live PostgreSQL database, email provider, payments or mobile integration. Original malicious artifacts remain in Git history; no force push, reset, pruning or history rewrite is included.
