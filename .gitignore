@@ -14,16 +14,15 @@ env/
 *.pyc
 *.sqlite3
 db.sqlite3
-temp_auto_push.bat
 
 # Media
 /media/
 staticfiles/
+temp_auto_push.bat
 
 # VSCode
 
 # Environment variables
-.env
 *.env
 
 # PyCharm
@@ -33,4 +32,11 @@ staticfiles/
 .DS_Store
 Thumbs.db
 .gitignore
+
+# Generated environments and local data
+**/.venv/
+**/__pycache__/
+*.py[cod]
 branch_structure.json
+config.bat
+node_modules
