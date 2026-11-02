@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     # Third party apps
     'rest_framework',
     'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
     "drf_spectacular",
     "drf_spectacular_sidecar",
     'corsheaders',
@@ -160,7 +161,9 @@ MEDIA_ROOT = os.getenv("MEDIA_ROOT", os.path.join(BASE_DIR, 'media'))
 REPORT_STORAGE_ROOT = os.getenv("REPORT_STORAGE_ROOT", str(BASE_DIR / 'private_reports'))
 REPORT_STORAGE_CLASS = os.getenv("REPORT_STORAGE_CLASS", "") or None
 BILLING_PROVIDER = os.getenv("BILLING_PROVIDER", "mock")
-BILLING_WEBHOOK_SECRET = os.getenv("BILLING_WEBHOOK_SECRET", "local-mock-webhook-secret")
+BILLING_WEBHOOK_SECRET = os.getenv(
+    "BILLING_WEBHOOK_SECRET", "local-mock-webhook-secret" if DEBUG else ""
+)
 QR_SIGNING_KEY = os.getenv("QR_SIGNING_KEY", "")
 QR_CLOCK_SKEW_SECONDS = int(os.getenv("QR_CLOCK_SKEW_SECONDS", "3"))
 
@@ -312,7 +315,11 @@ DEFAULT_FROM_EMAIL = config(
     default="no-reply@projectworkspace.com.ng"
 )
 
-# Security Settings (uncomment for production)
+# Secure cookies on HTTPS production deployments.
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+
+# Additional deployment controls depend on your trusted proxy and domain setup.
 # SECURE_SSL_REDIRECT = True
 # SESSION_COOKIE_SECURE = True
 # CSRF_COOKIE_SECURE = True
