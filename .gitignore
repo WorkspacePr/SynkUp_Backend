@@ -23,7 +23,6 @@ temp_auto_push.bat
 # VSCode
 
 # Environment variables
-.env
 *.env
 
 # PyCharm
@@ -38,5 +37,6 @@ Thumbs.db
 **/.venv/
 **/__pycache__/
 *.py[cod]
-.env
 branch_structure.json
+config.bat
+node_modules
