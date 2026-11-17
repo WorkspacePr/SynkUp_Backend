@@ -11,20 +11,21 @@ from rest_framework.response import Response
 
 from api.models import ReportGenerationJob, Reports
 from api.pagination import StandardResultsSetPagination
-from api.permissions import TENANT_SUPER_ADMIN, user_has_organization_role
+from api.permissions import CanAccessReport, TENANT_SUPER_ADMIN, user_has_organization_role
 from api.serializers import ReportRequestSerializer, ReportSerializer
 from api.services.audit_service import log_tenant_action
 from api.services.report_service import (SAFE_FAILURE_MESSAGE, expire_if_needed, request_report,
                                          resolve_scope, signed_download_url)
 from api.services.report_storage import get_report_storage
 from api.services.tenant_context_service import require_tenant_context
+from api.services.tenant_scope_service import resolve_tenant_scope, scope_queryset
 from api.docs.report_docs import (create_report_docs, download_report_docs, list_reports_docs,
                                   regenerate_report_docs, retrieve_report_docs)
 
 
 @extend_schema_view(list=list_reports_docs, create=create_report_docs, retrieve=retrieve_report_docs)
 class ReportViewSet(viewsets.GenericViewSet):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, CanAccessReport]
     pagination_class = StandardResultsSetPagination
 
     def initial(self, request, *args, **kwargs):
@@ -32,10 +33,8 @@ class ReportViewSet(viewsets.GenericViewSet):
 
     def get_queryset(self):
         org = self.request.organization
-        qs = Reports.objects.filter(organization=org).select_related('generated_by', 'unit', 'audience')
-        if not user_has_organization_role(self.request.user, org, {TENANT_SUPER_ADMIN}):
-            # Admins can only see reports they generated; this prevents scope inference.
-            qs = qs.filter(generated_by=self.request.user)
+        qs = Reports.objects.select_related('generated_by', 'unit', 'audience')
+        qs = scope_queryset(qs, resolve_tenant_scope(self.request))
         for report in qs.filter(status='ready', expires_at__lte=timezone.now()): expire_if_needed(report)
         return qs
 

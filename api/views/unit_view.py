@@ -20,6 +20,7 @@ from api.models import (
     Unit,
 )
 from api.permissions import (
+    IsTenantSuperAdmin,
     TENANT_SUPER_ADMIN,
     TENANT_UNIT_ADMIN,
     user_has_organization_role,
@@ -106,7 +107,7 @@ def _empty_state(code, title, message):
     destroy=delete_unit_docs,
 )
 class UnitViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsTenantSuperAdmin]
     serializer_class = UnitCreateUpdateSerializer
 
     def initial(self, request, *args, **kwargs):

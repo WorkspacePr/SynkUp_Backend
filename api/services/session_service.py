@@ -44,7 +44,7 @@ def scoped_sessions(request):
 
 def require_audience_operator(request, audience):
     scope = actor_scope(request)
-    if audience.audience_id not in scope['audiences']:
+    if not (scope['super'] or audience.unit_id in scope['units'] or audience.audience_id in scope['audiences']):
         raise SessionAPIError('SESSION_PERMISSION_DENIED', 'This action is not permitted for the requested session.', 403)
 
 
@@ -84,7 +84,7 @@ def ensure_no_overlap(session, start=None, end=None):
 
 def available_actions(request, session):
     scope = actor_scope(request)
-    operate = session.audience_id in scope['audiences']
+    operate = scope['super'] or session.unit_id in scope['units'] or session.audience_id in scope['audiences']
     return {
         'edit': operate and session.status in {session.DRAFT, session.SCHEDULED},
         'start': operate and session.status == session.SCHEDULED,

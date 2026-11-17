@@ -8,6 +8,8 @@ from .views.tenant_settings_view import TenantSettingsView, OrganizationSettings
 from .views.session_view import SessionViewSet
 from .views.attendance_checkin_view import AttendanceCheckInView
 from .views.attendance_correction_view import AttendanceCorrectionView
+from .views.super_admin_dashboard_view import SuperAdminDashboardView
+from .views.unit_admin_dashboard_view import UnitAdminDashboardView
 
 from drf_spectacular.views import (
     SpectacularAPIView,
@@ -71,6 +73,8 @@ router.register(r'reports', views.ReportViewSet, basename='reports')
 router.register(r'v1/sessions', SessionViewSet, basename='v1-sessions')
 
 urlpatterns = [
+    path('v1/dashboard/super-admin/', SuperAdminDashboardView.as_view(), name='v1-super-admin-dashboard'),
+    path('v1/dashboard/unit-admin/', UnitAdminDashboardView.as_view(), name='v1-unit-admin-dashboard'),
     path('v1/attendance/check-in/', AttendanceCheckInView.as_view(), name='v1-attendance-check-in'),
     path('v1/sessions/<uuid:session_id>/attendance/<uuid:record_id>/correct/', AttendanceCorrectionView.as_view(), name='v1-attendance-correct'),
     path('settings/', TenantSettingsView.as_view(), name='tenant-settings'),
@@ -237,6 +241,12 @@ urlpatterns = [
         'onboarding/registration/check-subdomain/',
         views.RegistrationSubdomainAvailabilityView.as_view(),
         name='registration-check-subdomain'
+    ),
+    # Backward-compatible alias used by the web client.
+    path(
+        'subdomain-availability/',
+        views.RegistrationSubdomainAvailabilityView.as_view(),
+        name='subdomain-availability'
     ),
     path(
         'onboarding/registration/send-verification/',

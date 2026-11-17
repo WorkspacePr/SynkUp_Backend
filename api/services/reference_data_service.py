@@ -165,6 +165,7 @@ def validate_reference_code(
     allow_blank=False,
     return_normalized=False,
     return_field="code",
+    require_category=False,
 ):
     normalized = _normalize_reference_value(value)
     if not normalized:
@@ -174,6 +175,8 @@ def validate_reference_code(
 
     category = get_reference_category(category_code)
     if not category:
+        if require_category:
+            return None if return_normalized else False
         return normalized if return_normalized else True
 
     canonical = _canonical_reference_key(normalized)

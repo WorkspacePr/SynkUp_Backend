@@ -34,6 +34,7 @@ from api.models import (
     UserProfile,
     Users,
 )
+from api.permissions import IsTenantSuperOrUnitAdmin
 from api.docs.user_docs import (
     activate_user_docs,
     bulk_assign_audience_users_docs,
@@ -374,7 +375,7 @@ def _create_membership(
 )
 class UserViewSet(viewsets.ModelViewSet):
     queryset = OrganizationUsers.objects.none()
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsTenantSuperOrUnitAdmin]
     pagination_class = StandardResultsSetPagination
     http_method_names = ["get", "post", "patch", "put", "head", "options"]
 

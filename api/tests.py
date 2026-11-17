@@ -5070,9 +5070,67 @@ class OrganizationOnboardingAudienceSetupTests(APITestCase):
     def test_primary_admin_can_create_onboarding_audience(self):
         response = self._create_audience(
             self.primary_admin,
-            {"name": "Primary Audience", "audience_type": "service", "unit_id": self.unit_two.unit_id},
+            {"name": "Primary Audience", "audience_type": "service_group", "unit_id": self.unit_two.unit_id},
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_every_active_canonical_audience_type_can_be_created(self):
+        canonical_codes = {
+            "class", "department", "team", "service_group",
+            "event_group", "cohort", "unit_group", "other",
+        }
+        reference_codes = set(
+            ReferenceItem.objects.filter(
+                category__code="audience_type",
+                category__is_active=True,
+                is_active=True,
+            ).values_list("code", flat=True)
+        )
+        self.assertEqual(reference_codes, canonical_codes)
+
+        for index, audience_type in enumerate(sorted(canonical_codes)):
+            with self.subTest(audience_type=audience_type):
+                response = self._create_audience(
+                    self.super_admin,
+                    {
+                        "name": f"Canonical Audience {index}",
+                        "audience_type": audience_type,
+                        "unit_id": self.unit_two.unit_id,
+                    },
+                )
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+                self.assertEqual(response.data["audience_type"], audience_type)
+
+    def test_unsupported_and_inactive_audience_types_are_rejected(self):
+        unsupported = self._create_audience(
+            self.super_admin,
+            {"name": "Unsupported", "audience_type": "service", "unit_id": self.unit_two.unit_id},
+        )
+        self.assertEqual(unsupported.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("audience_type", unsupported.data)
+
+        inactive_item = ReferenceItem.objects.get(
+            category__code="audience_type",
+            code="cohort",
+        )
+        inactive_item.is_active = False
+        inactive_item.save(update_fields=["is_active"])
+        inactive = self._create_audience(
+            self.super_admin,
+            {"name": "Inactive", "audience_type": "cohort", "unit_id": self.unit_two.unit_id},
+        )
+        self.assertEqual(inactive.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("audience_type", inactive.data)
+
+    def test_patch_can_change_audience_to_an_active_reference_type(self):
+        response = self._patch_audience(
+            self.super_admin,
+            self.existing_audience,
+            {"audience_type": "event_group"},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.existing_audience.refresh_from_db()
+        self.assertEqual(self.existing_audience.audience_type, "event_group")
 
     def test_unit_admin_can_create_audience_only_in_own_unit(self):
         allowed = self._create_audience(
