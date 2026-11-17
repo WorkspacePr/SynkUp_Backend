@@ -21,12 +21,13 @@ from ..services.invitation_service import (
     revoke_invitation,
 )
 from ..services.tenant_context_service import require_tenant_context, validate_tenant_payload_scope
+from ..permissions import IsTenantSuperOrUnitAdmin
 
 
 class InvitationViewSet(viewsets.ModelViewSet):
     queryset = Invitations.objects.all()
     serializer_class = InvitationSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsTenantSuperOrUnitAdmin]
 
     def get_serializer_class(self):
         if self.action == 'create':

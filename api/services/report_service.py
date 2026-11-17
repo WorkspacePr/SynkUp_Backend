@@ -96,8 +96,8 @@ def _scoped_sessions(report):
     qs = AttendanceSession.objects.filter(organization=report.organization)
     if report.unit_id: qs = qs.filter(unit_id=report.unit_id)
     if report.audience_id: qs = qs.filter(audience_id=report.audience_id)
-    if report.filters.get('start_date'): qs = qs.filter(start_time__date__gte=report.filters['start_date'])
-    if report.filters.get('end_date'): qs = qs.filter(start_time__date__lte=report.filters['end_date'])
+    if report.filters.get('start_date'): qs = qs.filter(scheduled_start_at__date__gte=report.filters['start_date'])
+    if report.filters.get('end_date'): qs = qs.filter(scheduled_start_at__date__lte=report.filters['end_date'])
     return qs
 
 

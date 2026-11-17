@@ -375,13 +375,6 @@ class OrganizationAudience(models.Model):
     (e.g., Class, Department, Service, Team).
     """
 
-    AUDIENCE_TYPES = [
-        ('class', 'Class'),
-        ('department', 'Department'),
-        ('service', 'Service'),
-        ('team', 'Team'),
-    ]
-
     audience_id = models.BigAutoField(primary_key=True)
 
     organization = models.ForeignKey(
@@ -399,7 +392,9 @@ class OrganizationAudience(models.Model):
     name = models.CharField(max_length=255)
     # Optional for legacy onboarding audiences; unique within a unit when set.
     identifier = models.CharField(max_length=100, blank=True, null=True)
-    audience_type = models.CharField(max_length=50, choices=AUDIENCE_TYPES)
+    # Values are governed by the active ``audience_type`` reference-data
+    # category rather than a second, model-local catalogue.
+    audience_type = models.CharField(max_length=50)
     description = models.TextField(blank=True, null=True)
     expected_member_count = models.PositiveIntegerField(blank=True, null=True)
     metadata = models.JSONField(default=dict, blank=True)
@@ -425,6 +420,22 @@ class OrganizationAudience(models.Model):
     def clean(self):
         super().clean()
 
+        # Import locally to avoid coupling model import order to the reference
+        # data service, which itself uses the model registry.
+        from api.services.reference_data_service import validate_reference_code
+
+        resolved_audience_type = validate_reference_code(
+            'audience_type',
+            self.audience_type,
+            return_normalized=True,
+            require_category=True,
+        )
+        if resolved_audience_type is None:
+            raise ValidationError({
+                'audience_type': 'Select a valid audience type.'
+            })
+        self.audience_type = resolved_audience_type
+
         if self.unit and self.unit.organization_id != self.organization_id:
             raise ValidationError({
                 'unit': 'Unit must belong to the same organization.'
@@ -441,6 +452,16 @@ class OrganizationAudience(models.Model):
 
         if self.is_archived:
             self.is_active = False
+
+    def get_audience_type_display(self):
+        """Return the reference-data label while keeping legacy rows readable."""
+        from api.models.reference_models import ReferenceItem
+
+        label = ReferenceItem.objects.filter(
+            category__code='audience_type',
+            code=self.audience_type,
+        ).values_list('label', flat=True).first()
+        return label or (self.audience_type or '').replace('_', ' ').title()
 
     def save(self, *args, **kwargs):
         self.full_clean()

@@ -460,6 +460,49 @@ class IsActiveOrganizationMember(permissions.BasePermission):
             return ensure_active_membership(request.user, obj.organization_id)
         return False
 
+class IsActiveTenantMember(BasePermission):
+    def has_permission(self, request, view):
+        from api.services.tenant_context_service import require_tenant_context
+        from api.services.tenant_scope_service import resolve_tenant_scope
+        require_tenant_context(request)
+        resolve_tenant_scope(request)
+        return True
+
+class _TenantRolesPermission(IsActiveTenantMember):
+    allowed_roles = frozenset()
+    def has_permission(self, request, view):
+        super().has_permission(request, view)
+        from api.services.tenant_scope_service import resolve_tenant_scope
+        return bool(resolve_tenant_scope(request).roles & self.allowed_roles)
+    def has_object_permission(self, request, view, obj):
+        from api.services.tenant_scope_service import object_is_in_scope, resolve_tenant_scope
+        return object_is_in_scope(resolve_tenant_scope(request), obj)
+
+class IsTenantSuperAdmin(_TenantRolesPermission):
+    allowed_roles = frozenset({TENANT_SUPER_ADMIN})
+
+class IsTenantSuperOrUnitAdmin(_TenantRolesPermission):
+    allowed_roles = frozenset({TENANT_SUPER_ADMIN, TENANT_UNIT_ADMIN})
+
+class CanAccessDashboard(_TenantRolesPermission):
+    allowed_roles = frozenset({TENANT_SUPER_ADMIN, TENANT_UNIT_ADMIN, TENANT_AUDIENCE_ADMIN})
+
+class CanAccessSession(CanAccessDashboard): pass
+class CanAccessAttendance(CanAccessDashboard): pass
+class CanAccessReport(CanAccessDashboard): pass
+
+class HasUnitScope(BasePermission):
+    def has_object_permission(self, request, view, obj):
+        from api.services.tenant_scope_service import resolve_tenant_scope, unit_is_in_scope
+        unit = obj if isinstance(obj, Unit) else getattr(obj, "unit", None)
+        return unit_is_in_scope(resolve_tenant_scope(request), unit)
+
+class HasAudienceScope(BasePermission):
+    def has_object_permission(self, request, view, obj):
+        from api.services.tenant_scope_service import audience_is_in_scope, resolve_tenant_scope
+        audience = obj if isinstance(obj, OrganizationAudience) else getattr(obj, "audience", None)
+        return audience_is_in_scope(resolve_tenant_scope(request), audience)
+
 
 class IsActiveMobileTenantUser(BasePermission):
     """Requires an active tenant-scoped token for the mobile app surface."""

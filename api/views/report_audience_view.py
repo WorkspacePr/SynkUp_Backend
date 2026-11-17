@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from api.models import OrganizationAudience
 from api.pagination import StandardResultsSetPagination
 from api.permissions import (
+    CanAccessReport,
     TENANT_AUDIENCE_ADMIN, TENANT_SUPER_ADMIN, TENANT_UNIT_ADMIN,
     get_user_organization_role_assignments, user_has_organization_role,
 )
@@ -14,7 +15,7 @@ from api.services.tenant_context_service import require_tenant_context
 
 class ReportAudienceListView(ListAPIView):
     """Only returns audiences on which the caller may request a report."""
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, CanAccessReport]
     serializer_class = ReportAudienceListSerializer
     pagination_class = StandardResultsSetPagination
 

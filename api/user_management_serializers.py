@@ -133,7 +133,7 @@ class TenantUserDetailSerializer(TenantUserListSerializer):
 
     @extend_schema_field(TenantUserAttendanceSummarySerializer())
     def get_attendance_summary(self, obj):
-        records = obj.user.attendancerecord_set.filter(
+        records = obj.user.attendance_records.filter(
             session__organization=obj.organization,
         )
         total = records.count()

@@ -12,6 +12,7 @@ from datetime import timedelta
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
+from api.permissions import IsActiveTenantMember, IsTenantSuperAdmin
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -49,7 +50,7 @@ def _audit(request, organization, action, result='success', **kwargs):
 
 
 class TenantSettingsView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsActiveTenantMember]
 
     @settings_bootstrap_docs
     def get(self, request):
@@ -67,7 +68,7 @@ class TenantSettingsView(APIView):
 
 
 class OrganizationSettingsView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsTenantSuperAdmin]
 
     @organization_settings_patch_docs
     def patch(self, request):

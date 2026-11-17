@@ -2,8 +2,16 @@
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import serializers
 
+from api.services.reference_data_service import DEFAULT_REFERENCE_DATA
+
 
 AUDIENCE_TAG = "Tenant - Audiences"
+AUDIENCE_TYPE_CODES = tuple(
+    code
+    for category in DEFAULT_REFERENCE_DATA
+    if category["code"] == "audience_type"
+    for code, _label in category["items"]
+)
 
 
 class AudienceUserSummarySerializer(serializers.Serializer):
@@ -52,10 +60,13 @@ class AudienceDetailSerializer(AudienceListItemSerializer):
 class AudienceWriteSerializer(serializers.Serializer):
     name = serializers.CharField(required=False, max_length=255)
     unit_id = serializers.IntegerField(required=False, min_value=1)
+    unit = serializers.IntegerField(required=False, min_value=1, help_text="Alias for unit_id")
     identifier = serializers.CharField(required=False, allow_blank=True, max_length=100)
-    type = serializers.ChoiceField(required=False, choices=("class", "department", "service", "team"))
-    audience_type = serializers.ChoiceField(required=False, choices=("class", "department", "service", "team"))
+    type = serializers.ChoiceField(required=False, choices=AUDIENCE_TYPE_CODES)
+    audience_type = serializers.ChoiceField(required=False, choices=AUDIENCE_TYPE_CODES)
     description = serializers.CharField(required=False, allow_blank=True)
+    expected_member_count = serializers.IntegerField(required=False, min_value=0)
+    expected_members = serializers.IntegerField(required=False, min_value=0, help_text="Alias for expected_member_count")
     status = serializers.ChoiceField(required=False, choices=("active", "inactive", "archived"))
     assigned_admin_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), required=False)
 
@@ -117,7 +128,8 @@ list_audiences_docs = extend_schema(
 
 create_audience_docs = extend_schema(
     tags=[AUDIENCE_TAG], summary="Create audience",
-    description="Creates an audience in an allowed unit and atomically applies its initial Audience Admin assignments.",
+    description=("Creates an audience in an allowed unit and atomically applies its initial Audience Admin assignments. "
+                 "Audience type must be an active item returned by GET /api/reference-data/audience_type/."),
     request=AudienceWriteSerializer,
     responses={201: AudienceDetailResponseSerializer, 400: OpenApiResponse(description="Validation error"), 403: OpenApiResponse(description="Access denied")},
 )
@@ -126,7 +138,8 @@ retrieve_audience_docs = extend_schema(tags=[AUDIENCE_TAG], summary="Retrieve au
 
 update_audience_docs = extend_schema(
     tags=[AUDIENCE_TAG], summary="Update audience or lifecycle status",
-    description="Archived audiences only accept an explicit reactivation to active status; all other mutations are denied.",
+    description=("Archived audiences only accept an explicit reactivation to active status; all other mutations are denied. "
+                 "Audience type must be an active item returned by GET /api/reference-data/audience_type/."),
     request=AudienceWriteSerializer,
     responses={200: AudienceDetailResponseSerializer, 400: OpenApiResponse(description="Validation error"), 403: OpenApiResponse(description="Access denied")},
 )

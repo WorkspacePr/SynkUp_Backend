@@ -1,5 +1,6 @@
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
+from api.permissions import IsTenantSuperAdmin
 from rest_framework.response import Response
 
 from ..serializers import OrganizationSubscriptionSerializer
@@ -16,7 +17,7 @@ from ..docs.subscription_docs import (
 
 class OrganizationAccessView(APIView):
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsTenantSuperAdmin]
 
     @organization_access_docs
     def get(self, request, organization_id):
@@ -27,7 +28,7 @@ class OrganizationAccessView(APIView):
 
 class CurrentOrganizationSubscriptionView(APIView):
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsTenantSuperAdmin]
 
     @current_subscription_docs
     def get(self, request, organization_id):

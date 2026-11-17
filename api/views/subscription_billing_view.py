@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.models import Invoice, OrganizationPaymentMethod
-from api.permissions import TENANT_SUPER_ADMIN, user_has_organization_role
+from api.permissions import IsTenantSuperAdmin, TENANT_SUPER_ADMIN, user_has_organization_role
 from api.services.audit_service import log_tenant_action
 from api.services.subscription_billing_service import (
     get_subscription_overview, list_catalog, process_webhook, request_cycle_change,
@@ -27,7 +27,7 @@ from api.docs.subscription_docs import (
 
 
 class SubscriptionSuperAdminView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsTenantSuperAdmin]
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)

@@ -47,6 +47,7 @@ def _validate_reference_serializer_value(
     *,
     allow_blank=False,
     store_as="code",
+    require_category=False,
 ):
     normalized = (value or "").strip()
     if not normalized:
@@ -60,6 +61,7 @@ def _validate_reference_serializer_value(
         allow_blank=allow_blank,
         return_normalized=True,
         return_field=store_as,
+        require_category=require_category,
     )
     if resolved is None:
         raise serializers.ValidationError(
@@ -1101,6 +1103,14 @@ class OnboardingUnitSetupSerializer(serializers.ModelSerializer):
 
 
 class OrganizationAudienceSerializer(serializers.ModelSerializer):
+    def validate_audience_type(self, value):
+        return _validate_reference_serializer_value(
+            "audience_type",
+            value,
+            "Audience type",
+            require_category=True,
+        )
+
     class Meta:
         model = OrganizationAudience
         fields = '__all__'
@@ -1155,6 +1165,7 @@ class OnboardingAudienceSetupSerializer(serializers.ModelSerializer):
             "audience_type",
             value,
             "Audience type",
+            require_category=True,
         )
 
     def validate(self, attrs):
