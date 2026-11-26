@@ -137,13 +137,13 @@ class TenantUserDetailSerializer(TenantUserListSerializer):
             session__organization=obj.organization,
         )
         total = records.count()
-        counts = {status: records.filter(status=status).count() for status in ("present", "late", "absent", "excused")}
-        last_record = records.order_by("-marked_at").first()
+        counts = {status: records.filter(status=status).count() for status in ("PRESENT", "LATE", "ABSENT")}
+        last_record = records.order_by("-recorded_at_server", "-created_at").first()
         return {
-            "sessions_attended": counts["present"] + counts["late"],
-            "late_count": counts["late"],
-            "absences": counts["absent"],
-            "last_attendance": last_record.marked_at.date() if last_record else None,
+            "sessions_attended": counts["PRESENT"] + counts["LATE"],
+            "late_count": counts["LATE"],
+            "absences": counts["ABSENT"],
+            "last_attendance": (last_record.recorded_at_server or last_record.created_at).date() if last_record else None,
         }
 
     @extend_schema_field(TenantUserRecentActivitySerializer(many=True))

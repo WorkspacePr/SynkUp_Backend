@@ -48,6 +48,148 @@ def eligible_memberships(audience, user_ids):
     return list(rows)
 
 
+def validate_unit_user_ids(*, organization, unit, user_ids, field_name='user_ids'):
+    """Resolve active existing memberships without creating or inviting users."""
+    unique_ids = list(dict.fromkeys(user_ids))
+    memberships = list(OrganizationUsers.objects.filter(
+        organization=organization,
+        unit=unit,
+        user_id__in=unique_ids,
+        membership_status='active',
+        access_status='active',
+        is_active=True,
+    ).select_related('user'))
+    by_user_id = {membership.user_id: membership for membership in memberships}
+    rejected = {
+        str(user_id): 'User must be an active existing member of the selected unit.'
+        for user_id in unique_ids
+        if user_id not in by_user_id
+    }
+    if rejected:
+        raise ValidationError({field_name: rejected})
+    return [by_user_id[user_id] for user_id in unique_ids]
+
+
+def classify_unit_user_ids(*, organization, unit, user_ids):
+    unique_ids = list(dict.fromkeys(user_ids))
+    memberships = list(OrganizationUsers.objects.filter(
+        organization=organization,
+        unit=unit,
+        user_id__in=unique_ids,
+        membership_status='active',
+        access_status='active',
+        is_active=True,
+    ).select_related('user'))
+    by_user_id = {membership.user_id: membership for membership in memberships}
+    rejected = [
+        {
+            'user_id': user_id,
+            'reason': 'User must be an active existing member of the audience unit.',
+        }
+        for user_id in unique_ids
+        if user_id not in by_user_id
+    ]
+    return [by_user_id[user_id] for user_id in unique_ids if user_id in by_user_id], rejected
+
+
+def audience_admin_can_manage_members(actor, audience):
+    assignment = OrganizationUserRole.objects.filter(
+        organization=audience.organization,
+        user=actor,
+        audience=audience,
+        role__name=TENANT_AUDIENCE_ADMIN,
+    ).select_related('role').first()
+    permissions = assignment.role.permissions if assignment and isinstance(assignment.role.permissions, dict) else {}
+    return bool(permissions.get('manage_audience_members') or permissions.get('manage_members'))
+
+
+def require_member_manage_scope(actor, audience):
+    if user_has_organization_role(actor, audience.organization, {TENANT_SUPER_ADMIN}):
+        return
+    if user_has_organization_role(actor, audience.organization, {TENANT_UNIT_ADMIN}, unit=audience.unit):
+        return
+    if audience_admin_can_manage_members(actor, audience):
+        return
+    raise PermissionDenied('You do not have permission to manage members for this audience.')
+
+
+@transaction.atomic
+def assign_members_idempotently(*, audience, actor, user_ids):
+    require_member_manage_scope(actor, audience)
+    if audience.is_archived or not audience.is_active:
+        raise ValidationError({'status': ['Members can only be assigned to active audiences.']})
+    unique_ids = list(dict.fromkeys(user_ids))
+    memberships, rejected = classify_unit_user_ids(
+        organization=audience.organization,
+        unit=audience.unit,
+        user_ids=unique_ids,
+    )
+    active_ids = set(AudienceMember.objects.filter(
+        audience=audience,
+        user_id__in=unique_ids,
+        is_active=True,
+    ).values_list('user_id', flat=True))
+    assigned = []
+    for membership in memberships:
+        if membership.user_id in active_ids:
+            continue
+        item, _ = AudienceMember.objects.get_or_create(
+            audience=audience,
+            user=membership.user,
+        )
+        if not item.is_active:
+            item.is_active = True
+            item.save(update_fields=['is_active'])
+        assigned.append(membership.user_id)
+    return {
+        'assigned': assigned,
+        'already_assigned': [user_id for user_id in unique_ids if user_id in active_ids],
+        'rejected': rejected,
+    }
+
+
+@transaction.atomic
+def assign_admins_idempotently(*, audience, actor, user_ids):
+    require_manage_scope(actor, audience)
+    if audience.is_archived or not audience.is_active:
+        raise ValidationError({'status': ['Admins can only be assigned to active audiences.']})
+    unique_ids = list(dict.fromkeys(user_ids))
+    memberships, rejected = classify_unit_user_ids(
+        organization=audience.organization,
+        unit=audience.unit,
+        user_ids=unique_ids,
+    )
+    role = OrganizationRole.objects.filter(
+        organization=audience.organization,
+        name=TENANT_AUDIENCE_ADMIN,
+    ).first()
+    if role is None:
+        raise ValidationError({'admin_user_ids': ['Audience Admin role is not configured for this organization.']})
+    existing = set(OrganizationUserRole.objects.filter(
+        organization=audience.organization,
+        audience=audience,
+        role=role,
+        user_id__in=unique_ids,
+    ).values_list('user_id', flat=True))
+    assigned = []
+    for membership in memberships:
+        if membership.user_id in existing:
+            continue
+        OrganizationUserRole.objects.create(
+            organization=audience.organization,
+            user=membership.user,
+            role=role,
+            unit=audience.unit,
+            audience=audience,
+        )
+        assigned.append(membership.user_id)
+    return {
+        'assigned': assigned,
+        'already_assigned': [user_id for user_id in unique_ids if user_id in existing],
+        'rejected': rejected,
+    }
+
+
 @transaction.atomic
 def set_audience_admins(*, audience, actor, user_ids, replace=False):
     require_manage_scope(actor, audience)

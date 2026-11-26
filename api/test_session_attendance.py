@@ -32,6 +32,12 @@ class SessionAttendanceAPITests(APITestCase):
     def create_session(self):
         response=self.client.post('/api/v1/sessions/',self.payload(),format='json'); self.assertEqual(response.status_code,201,response.data); return response.data['data']
 
+    def create_draft_session(self, **changes):
+        payload=self.payload(status='DRAFT', **changes)
+        response=self.client.post('/api/v1/sessions/',payload,format='json')
+        self.assertEqual(response.status_code,201,response.data)
+        return response.data['data']
+
     def make_session(self, *, organization=None, unit=None, audience=None, name='Screen Session', status=AttendanceSession.COMPLETED, created_by=None):
         organization=organization or self.org; unit=unit or self.unit; audience=audience or self.audience
         start=timezone.now()+timedelta(days=2)
@@ -47,9 +53,117 @@ class SessionAttendanceAPITests(APITestCase):
     def test_assigned_audience_admin_can_create_start_and_get_signed_qr(self):
         created=self.create_session(); response=self.client.post(f"/api/v1/sessions/{created['id']}/start/",{'version':created['version']},format='json'); self.assertEqual(response.status_code,200,response.data); self.assertEqual(response.data['data']['status'],'LIVE'); self.assertEqual(response.data['data']['qr']['token'].count('.'),2)
 
-    def test_unit_admin_cannot_create(self):
+    def test_draft_schedule_then_start_lifecycle_and_actions(self):
+        draft=self.create_draft_session()
+        self.assertEqual(draft['status'],'DRAFT')
+        self.assertTrue(draft['actions']['schedule'])
+        self.assertFalse(draft['actions']['start'])
+
+        scheduled=self.client.post(
+            f"/api/v1/sessions/{draft['id']}/schedule/",
+            {'version':draft['version']},format='json',
+        )
+        self.assertEqual(scheduled.status_code,200,scheduled.data)
+        scheduled_data=scheduled.data['data']
+        self.assertEqual(scheduled_data['status'],'SCHEDULED')
+        self.assertEqual(scheduled_data['version'],draft['version']+1)
+        self.assertFalse(scheduled_data['actions']['schedule'])
+        self.assertTrue(scheduled_data['actions']['start'])
+
+        started=self.client.post(
+            f"/api/v1/sessions/{draft['id']}/start/",
+            {'version':scheduled_data['version']},format='json',
+        )
+        self.assertEqual(started.status_code,200,started.data)
+        live=started.data['data']
+        self.assertEqual(live['status'],'LIVE')
+        self.assertEqual(live['version'],scheduled_data['version']+1)
+        self.assertFalse(live['actions']['schedule'])
+        self.assertFalse(live['actions']['start'])
+
+    def test_draft_cannot_start_and_stale_or_repeated_schedule_is_controlled(self):
+        draft=self.create_draft_session()
+        direct_start=self.client.post(
+            f"/api/v1/sessions/{draft['id']}/start/",
+            {'version':draft['version']},format='json',
+        )
+        self.assertEqual(direct_start.status_code,409,direct_start.data)
+
+        stale=self.client.post(
+            f"/api/v1/sessions/{draft['id']}/schedule/",
+            {'version':999},format='json',
+        )
+        self.assertEqual(stale.status_code,409,stale.data)
+        self.assertEqual(int(stale.data['current_version']),draft['version'])
+
+        scheduled=self.client.post(
+            f"/api/v1/sessions/{draft['id']}/schedule/",
+            {'version':draft['version']},format='json',
+        ).data['data']
+        repeated=self.client.post(
+            f"/api/v1/sessions/{draft['id']}/schedule/",
+            {'version':scheduled['version']},format='json',
+        )
+        self.assertEqual(repeated.status_code,409,repeated.data)
+        self.assertEqual(repeated.data['current_session']['status'],'SCHEDULED')
+        self.assertEqual(int(repeated.data['current_session']['version']),scheduled['version'])
+
+    def test_qr_is_unavailable_before_live_and_includes_refresh_interval_when_live(self):
+        draft=self.create_draft_session()
+        draft_qr=self.client.get(f"/api/v1/sessions/{draft['id']}/qr/")
+        self.assertEqual(draft_qr.status_code,409,draft_qr.data)
+        scheduled=self.client.post(
+            f"/api/v1/sessions/{draft['id']}/schedule/",
+            {'version':draft['version']},format='json',
+        ).data['data']
+        scheduled_qr=self.client.get(f"/api/v1/sessions/{draft['id']}/qr/")
+        self.assertEqual(scheduled_qr.status_code,409,scheduled_qr.data)
+        live=self.client.post(
+            f"/api/v1/sessions/{draft['id']}/start/",
+            {'version':scheduled['version']},format='json',
+        ).data['data']
+        qr=self.client.get(f"/api/v1/sessions/{draft['id']}/qr/")
+        self.assertEqual(qr.status_code,200,qr.data)
+        self.assertEqual(qr.data['data']['qr_refresh_interval_seconds'],30)
+        self.assertEqual(qr.data['data']['session_code'],draft['id'])
+        self.assertEqual(live['qr']['qr_refresh_interval_seconds'],30)
+
+    def test_schedule_rejects_unassigned_audience_scope(self):
+        other_audience=OrganizationAudience.objects.create(
+            organization=self.org,unit=self.unit,name='Unassigned schedule audience',audience_type='team'
+        )
+        session=self.make_session(audience=other_audience,status=AttendanceSession.DRAFT)
+        response=self.client.post(
+            f'/api/v1/sessions/{session.pk}/schedule/',{'version':session.version},format='json'
+        )
+        self.assertEqual(response.status_code,403,response.data)
+
+    def test_unit_admin_cannot_schedule_session_in_an_unassigned_unit(self):
+        other_unit=Unit.objects.create(organization=self.org,name='Unassigned schedule unit',status='active')
+        other_audience=OrganizationAudience.objects.create(
+            organization=self.org,unit=other_unit,name='Other unit schedule audience',audience_type='team'
+        )
+        session=self.make_session(unit=other_unit,audience=other_audience,status=AttendanceSession.DRAFT)
+        unit_admin=Users.objects.create_user(
+            email='schedule-unit@tenant.test',username='schedule-unit-admin',password='pass'
+        )
+        OrganizationUsers.objects.create(
+            organization=self.org,user=unit_admin,membership_type='admin',
+            membership_status='active',access_status='active'
+        )
+        role=OrganizationRole.objects.create(organization=self.org,name='Unit Admin')
+        OrganizationUserRole.objects.create(
+            organization=self.org,user=unit_admin,role=role,unit=self.unit
+        )
+        self.client.force_authenticate(unit_admin)
+        response=self.client.post(
+            f'/api/v1/sessions/{session.pk}/schedule/',{'version':session.version},format='json'
+        )
+        self.assertEqual(response.status_code,403,response.data)
+
+    def test_unit_admin_can_create_in_assigned_unit(self):
         unit_admin=Users.objects.create_user(email='unit@tenant.test',username='unit-admin',password='pass'); OrganizationUsers.objects.create(organization=self.org,user=unit_admin,membership_type='admin',membership_status='active',access_status='active'); role=OrganizationRole.objects.create(organization=self.org,name='Unit Admin'); OrganizationUserRole.objects.create(organization=self.org,user=unit_admin,role=role,unit=self.unit); self.client.force_authenticate(unit_admin)
-        response=self.client.post('/api/v1/sessions/',self.payload(),format='json'); self.assertEqual(response.status_code,403)
+        response=self.client.post('/api/v1/sessions/',self.payload(),format='json'); self.assertEqual(response.status_code,201)
 
     def test_overlap_and_version_conflict(self):
         created=self.create_session(); response=self.client.post('/api/v1/sessions/',self.payload(name='Overlap'),format='json'); self.assertEqual(response.status_code,409); response=self.client.patch(f"/api/v1/sessions/{created['id']}/",{'version':999,'name':'No'},format='json'); self.assertEqual(response.status_code,409)

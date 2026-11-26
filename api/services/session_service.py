@@ -62,10 +62,20 @@ def require_version(session, supplied):
         raise SessionAPIError('SESSION_VERSION_CONFLICT', 'The session has changed. Refresh and retry.', 409, {'current_version': session.version})
 
 
-def ensure_transition(session, target):
+def ensure_transition(session, target, request=None):
     if not session.can_transition_to(target):
         code = 'SESSION_ARCHIVED' if session.status == AttendanceSession.ARCHIVED else 'SESSION_LOCKED' if session.status == AttendanceSession.LOCKED else 'SESSION_INVALID_STATE'
-        raise SessionAPIError(code, f'{session.status} cannot transition to {target}.', 409)
+        extra = None
+        if request is not None:
+            extra = {
+                'current_session': {
+                    'id': str(session.session_id),
+                    'status': session.status,
+                    'version': session.version,
+                    'actions': available_actions(request, session),
+                }
+            }
+        raise SessionAPIError(code, f'{session.status} cannot transition to {target}.', 409, extra)
 
 
 def lock_audience(audience_id):
@@ -87,6 +97,7 @@ def available_actions(request, session):
     operate = scope['super'] or session.unit_id in scope['units'] or session.audience_id in scope['audiences']
     return {
         'edit': operate and session.status in {session.DRAFT, session.SCHEDULED},
+        'schedule': operate and session.status == session.DRAFT,
         'start': operate and session.status == session.SCHEDULED,
         'extend': operate and session.status in {session.SCHEDULED, session.LIVE},
         'adjust_late_allowance': operate and session.status in {session.SCHEDULED, session.LIVE},
@@ -108,13 +119,25 @@ def audit(request, session, action, before=None, after=None, reason=None):
 
 @transaction.atomic
 def transition(request, session_id, target, version, reason=None):
-    session = AttendanceSession.objects.select_for_update().select_related('audience', 'unit', 'organization').get(pk=session_id, organization=request.organization)
+    try:
+        session = AttendanceSession.objects.select_for_update().select_related('audience', 'unit', 'organization').get(pk=session_id, organization=request.organization)
+    except (AttendanceSession.DoesNotExist, ValueError, TypeError):
+        raise SessionAPIError('SESSION_NOT_FOUND', 'Session not found.', 404)
     require_audience_operator(request, session.audience)
     require_version(session, version)
-    ensure_transition(session, target)
+    ensure_transition(session, target, request)
     before = {'status': session.status, 'version': session.version}
     now = timezone.now()
-    if target == session.LIVE:
+    if target == session.SCHEDULED:
+        require_subscription_write(session.organization, 'session scheduling')
+        if session.scheduled_end_at <= session.scheduled_start_at:
+            raise SessionAPIError('INVALID_SESSION_TIME', 'Session end time must be after its start time.', 400)
+        if session.scheduled_date != session.scheduled_start_at.date():
+            raise SessionAPIError('INVALID_SESSION_TIME', 'Scheduled date must match the session start time.', 400)
+        if not session.audience.is_active or session.audience.is_archived:
+            raise SessionAPIError('AUDIENCE_INACTIVE', 'The audience is inactive.', 409)
+        lock_audience(session.audience_id); ensure_no_overlap(session)
+    elif target == session.LIVE:
         enforce_plan_limit_or_raise(session.organization,'create_attendance_session',user=request.user,request=request,metadata={'session_id':str(session.session_id)})
         require_subscription_write(session.organization, 'session activation')
         if not session.audience.is_active or session.audience.is_archived: raise SessionAPIError('AUDIENCE_INACTIVE', 'The audience is inactive.', 409)
@@ -127,7 +150,10 @@ def transition(request, session_id, target, version, reason=None):
         if not (reason or '').strip(): raise SessionAPIError('VALIDATION_ERROR', 'A cancellation reason is required.', 400)
         session.cancellation_reason = reason.strip()
     session.status = target; session.version += 1; session.save()
-    event = {'LIVE':'session.started','COMPLETED':'session.completed','LOCKED':'session.locked','ARCHIVED':'session.archived','CANCELLED':'session.cancelled'}[target]
+    if target in {session.COMPLETED, session.LOCKED, session.ARCHIVED}:
+        from api.services.member_service import finalize_session
+        finalize_session(session.pk, now)
+    event = {'SCHEDULED':'session.scheduled','LIVE':'session.started','COMPLETED':'session.completed','LOCKED':'session.locked','ARCHIVED':'session.archived','CANCELLED':'session.cancelled'}[target]
     emit(session, event, {'version': session.version})
     audit(request, session, event, before, {'status': session.status, 'version': session.version}, reason)
     return session

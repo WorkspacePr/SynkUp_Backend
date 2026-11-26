@@ -212,3 +212,5 @@ __all__ = [
     'PlanModule',
 
 ]
+
+from .member_models import MemberPreference, MemberScanRequest

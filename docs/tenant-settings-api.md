@@ -35,3 +35,25 @@ Frontend handoff: replace the Settings workspace placeholders with `GET /api/set
 use the PATCH response to refresh organization state, and call the account actions above.
 The email confirmation UI must submit the token from the emailed link while the matching
 tenant user is authenticated.
+
+## Personal profile
+
+`PATCH /api/settings/account/profile/` requires authentication and active organization
+membership. Super Admin, Unit Admin and Audience Admin can edit their own profile without
+organization-wide permissions. The target is always the authenticated user.
+
+Supply at least one of `first_name` and `last_name`. Each supplied value must be a string,
+trimmed, non-blank, non-null, and at most 150 characters (or the model limit if lower).
+Unsupported fields, including user IDs, email, role, permissions, organization, membership,
+scopes and account status, return HTTP 400 with field errors. Invalid requests make no changes.
+
+HTTP 200 returns the following object directly (no `current_user` or `data` wrapper):
+
+```json
+{"user_id": 123, "email": "jane@example.com", "first_name": "Jane", "last_name": "Doe", "full_name": "Jane Doe"}
+```
+
+The saved names also appear under `current_user` in `GET /api/settings/`. Successful edits
+use the settings audit logger with the user as target and before/after profile details.
+Organization editing remains restricted to Super Admins; email and password changes keep
+their existing dedicated workflows.

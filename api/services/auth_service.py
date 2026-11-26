@@ -23,6 +23,8 @@ from django.contrib.auth.hashers import check_password
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core import signing
+from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
@@ -269,6 +271,8 @@ def build_tenant_token_pair(
     refresh["current_organization_id"] = organization.organization_id
     refresh["membership_id"] = membership.pk
     refresh["tenant_roles"] = access_summary["roles"]
+    from rest_framework_simplejwt.utils import get_md5_hash_password
+    refresh['member_password_hash'] = get_md5_hash_password(user.password)
     refresh["tenant_permissions"] = access_summary["permissions"]
     refresh["unit_scope"] = access_summary["unit_scope"]
     refresh["audience_scope"] = access_summary["audience_scope"]
@@ -1118,12 +1122,15 @@ def _send_tenant_password_reset_email(
     *,
     success_action,
     admin_only=False,
+    bind_organization=False,
 ):
     normalized_email = (email or "").strip().lower()
     normalized_subdomain = normalize_subdomain(subdomain)
 
     organization = Organizations.objects.filter(subdomain=normalized_subdomain).first()
     if not organization:
+        return {"message": GENERIC_PASSWORD_RESET_MESSAGE}
+    if bind_organization and organization.status not in {'active', 'trial'}:
         return {"message": GENERIC_PASSWORD_RESET_MESSAGE}
 
     try:
@@ -1152,6 +1159,8 @@ def _send_tenant_password_reset_email(
 
     uidb64 = urlsafe_b64encode(force_bytes(user.pk)).decode("utf-8")
     token = token_generator.make_token(user)
+    if bind_organization:
+        token = signing.dumps({'token': token, 'subdomain': organization.subdomain, 'uid': uidb64}, salt='member-password-reset')
     reset_url = _build_frontend_reset_url(
         uidb64=uidb64,
         token=token,
@@ -1190,7 +1199,7 @@ def _send_tenant_password_reset_email(
     return {"message": GENERIC_PASSWORD_RESET_MESSAGE}
 
 
-def request_tenant_password_reset(email, subdomain, request, *, admin_only=False):
+def request_tenant_password_reset(email, subdomain, request, *, admin_only=False, bind_organization=False):
     """
     Sends a tenant-scoped password reset email when the user has active
     membership in the resolved organization. Returns a generic success
@@ -1203,6 +1212,7 @@ def request_tenant_password_reset(email, subdomain, request, *, admin_only=False
         request,
         success_action="Requested tenant password reset",
         admin_only=admin_only,
+        bind_organization=bind_organization,
     )
 
 
@@ -1263,6 +1273,7 @@ def reset_password(uidb64, token, new_password, request):
     return {"message": "Password reset successful"}, 200
 
 
+@transaction.atomic
 def reset_tenant_password(uidb64, token, new_password, subdomain, request,
                           *, admin_only=False):
     """
@@ -1278,7 +1289,7 @@ def reset_tenant_password(uidb64, token, new_password, subdomain, request,
 
     try:
         uid = force_str(urlsafe_b64decode(uidb64))
-        user = Users.objects.get(pk=uid)
+        user = Users.objects.select_for_update().get(pk=uid)
     except Exception:
         return {"error": "Invalid tenant reset link"}, 400
 

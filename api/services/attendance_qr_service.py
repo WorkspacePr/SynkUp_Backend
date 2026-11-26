@@ -1,4 +1,5 @@
 import hashlib
+import uuid
 from datetime import timedelta
 
 import jwt
@@ -38,7 +39,15 @@ def issue_qr(session):
                 emit(locked, 'qr.rotated', {'generation': generation, 'expires_at': current.expires_at.isoformat()})
     payload = {'jti': str(current.token_id), 'typ': TOKEN_TYPE, 'iss': ISSUER, 'aud': AUDIENCE, 'iat': int(current.issued_at.timestamp()), 'exp': int(current.expires_at.timestamp()), 'tenant_id': str(session.organization_id), 'unit_id': str(session.unit_id), 'audience_id': str(session.audience_id), 'session_id': str(session.session_id), 'generation': current.generation}
     token = jwt.encode(payload, _key(), algorithm='HS256', headers={'typ':'JWT'})
-    return {'session_id': str(session.session_id), 'token': token, 'issued_at': current.issued_at, 'expires_at': current.expires_at, 'refresh_interval_seconds': session.qr_refresh_interval_seconds}
+    return {
+        'session_id': str(session.session_id),
+        'session_code': str(session.session_id),
+        'token': token,
+        'issued_at': current.issued_at,
+        'expires_at': current.expires_at,
+        'refresh_interval_seconds': session.qr_refresh_interval_seconds,
+        'qr_refresh_interval_seconds': session.qr_refresh_interval_seconds,
+    }
 
 
 def decode_qr(token):
@@ -47,6 +56,16 @@ def decode_qr(token):
     except jwt.ExpiredSignatureError: raise SessionAPIError('QR_EXPIRED', 'The QR code has expired.', 409)
     except jwt.PyJWTError: raise SessionAPIError('QR_INVALID', 'The QR code is invalid.', 400)
     if payload.get('typ') != TOKEN_TYPE: raise SessionAPIError('QR_INVALID', 'The QR code is invalid.', 400)
+    try:
+        for field in ('session_id', 'jti'):
+            uuid.UUID(payload[field])
+        for field in ('tenant_id', 'unit_id', 'audience_id', 'generation'):
+            if int(payload[field]) <= 0:
+                raise ValueError
+        if not isinstance(payload['iat'], int) or not isinstance(payload['exp'], int) or payload['exp'] <= payload['iat']:
+            raise ValueError
+    except (KeyError, ValueError, TypeError, AttributeError):
+        raise SessionAPIError('QR_INVALID', 'The QR code is invalid.', 400)
     return payload
 
 
@@ -55,24 +74,39 @@ def fingerprint(token): return hashlib.sha256((token or '').encode()).hexdigest(
 
 @transaction.atomic
 def check_in(request, token):
-    enforce_plan_limit_or_raise(request.organization,'create_attendance_record',user=request.user,request=request)
-    require_subscription_write(request.organization, 'attendance recording')
     payload = decode_qr(token)
     if str(request.organization.organization_id) != str(payload.get('tenant_id')): raise SessionAPIError('QR_INVALID', 'The QR code is invalid.', 400)
     try: session = AttendanceSession.objects.select_for_update().select_related('audience','unit').get(pk=payload['session_id'], organization=request.organization)
     except (AttendanceSession.DoesNotExist, KeyError, ValueError): raise SessionAPIError('QR_INVALID', 'The QR code is invalid.', 400)
-    if session.status != session.LIVE: raise SessionAPIError('SESSION_NOT_LIVE', 'This session is not accepting attendance.', 409)
+    now = timezone.now()
+    if session.actual_ended_at or session.status not in {session.LIVE, session.SCHEDULED} or now >= session.scheduled_end_at:
+        raise SessionAPIError('SESSION_NOT_LIVE', 'This session is not accepting attendance.', 409)
+    if session.status == session.SCHEDULED or now < session.scheduled_start_at:
+        raise SessionAPIError('SESSION_NOT_STARTED', 'This session has not started accepting attendance.', 409)
     if any(str(actual) != str(payload.get(key)) for actual, key in ((session.unit_id,'unit_id'),(session.audience_id,'audience_id'))): raise SessionAPIError('QR_INVALID', 'The QR code is invalid.', 400)
     qr = AttendanceQRToken.objects.filter(token_id=payload.get('jti'), session=session, generation=payload.get('generation')).first()
     if not qr: raise SessionAPIError('QR_INVALID', 'The QR code is invalid.', 400)
+    if any(str(actual) != str(payload.get(key)) for actual, key in (
+        (qr.organization_id, 'tenant_id'), (qr.unit_id, 'unit_id'), (qr.audience_id, 'audience_id'),
+        (int(qr.issued_at.timestamp()), 'iat'), (int(qr.expires_at.timestamp()), 'exp'))):
+        raise SessionAPIError('QR_INVALID', 'The QR code is invalid.', 400)
+    if session.qr_tokens.filter(generation__gt=qr.generation).exists():
+        raise SessionAPIError('QR_INVALID', 'The QR code is no longer valid. Scan the current code.', 400)
     membership = OrganizationUsers.objects.filter(organization=request.organization, user=request.user, is_active=True, membership_status='active', access_status='active').first()
     if not getattr(request.user, 'is_active', False) or not membership: raise SessionAPIError('USER_INACTIVE', 'The user cannot check in.', 403)
     if not AudienceMember.objects.filter(audience=session.audience, user=request.user, is_active=True).exists(): raise SessionAPIError('USER_NOT_ELIGIBLE', 'The user is not eligible for this attendance window.', 403)
+    if not session.audience.is_active or session.audience.is_archived:
+        raise SessionAPIError('USER_NOT_ELIGIBLE', 'This audience is no longer accepting attendance.', 403)
     now = timezone.now()
     if now < session.scheduled_start_at or now > session.scheduled_end_at: raise SessionAPIError('OUTSIDE_ATTENDANCE_WINDOW', 'Attendance is outside the allowed window.', 409)
     status = AttendanceRecord.PRESENT if now <= session.scheduled_start_at + timedelta(minutes=session.late_allowance_minutes) else AttendanceRecord.LATE
+    if AttendanceRecord.objects.filter(session=session, user=request.user).exists():
+        raise SessionAPIError('ATTENDANCE_ALREADY_RECORDED', 'Attendance was already recorded.', 409)
+    enforce_plan_limit_or_raise(request.organization,'create_attendance_record',user=request.user,request=request)
+    require_subscription_write(request.organization, 'attendance recording')
     try:
-        record = AttendanceRecord.objects.create(organization=session.organization, unit=session.unit, audience=session.audience, session=session, user=request.user, recorded_at_server=now, status=status, original_status=status, qr_token_id=qr.token_id)
+        with transaction.atomic():
+            record = AttendanceRecord.objects.create(organization=session.organization, unit=session.unit, audience=session.audience, session=session, user=request.user, recorded_at_server=now, status=status, original_status=status, qr_token_id=qr.token_id)
     except IntegrityError: raise SessionAPIError('ATTENDANCE_ALREADY_RECORDED', 'Attendance was already recorded.', 409)
     emit(session, 'attendance.accepted', {'record_id':str(record.record_id),'status':status,'recorded_at':now.isoformat()})
     return record

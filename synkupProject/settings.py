@@ -164,7 +164,11 @@ BILLING_PROVIDER = os.getenv("BILLING_PROVIDER", "mock")
 BILLING_WEBHOOK_SECRET = os.getenv(
     "BILLING_WEBHOOK_SECRET", "local-mock-webhook-secret" if DEBUG else ""
 )
-QR_SIGNING_KEY = os.getenv("QR_SIGNING_KEY", "")
+QR_SIGNING_KEY = os.getenv("QR_SIGNING_KEY", "").strip()
+# Keep local development usable without duplicating secrets. Production remains
+# fail-closed and must provide a dedicated, random QR_SIGNING_KEY.
+if not QR_SIGNING_KEY and DEBUG:
+    QR_SIGNING_KEY = SECRET_KEY
 QR_CLOCK_SKEW_SECONDS = int(os.getenv("QR_CLOCK_SKEW_SECONDS", "3"))
 
 # Default primary key field type
@@ -270,6 +274,7 @@ CORS_ALLOW_METHODS = [
 ]
 
 CORS_ALLOW_HEADERS = [
+    'idempotency-key',
     'accept',
     'accept-encoding',
     'authorization',

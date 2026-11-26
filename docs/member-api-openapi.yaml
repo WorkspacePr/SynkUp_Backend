@@ -1,0 +1,1350 @@
+openapi: 3.0.3
+info:
+  title: SynkUp API
+  version: 1.0.0
+  description: Multi-tenant Attendance & Organization Management API.
+paths:
+  /api/member/attendance/:
+    get:
+      operationId: member_attendance_list
+      description: 'Own attendance only. Dates are inclusive session-start dates in
+        the organisation timezone (UTC fallback). Newest start, then descending real
+        ID. Invalid filters: 400; out-of-range page: 404. Finalises eligible ended
+        sessions only.'
+      summary: List own attendance records
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: page
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+      - in: query
+        name: search
+        schema:
+          type: string
+          minLength: 1
+      - in: query
+        name: status
+        schema:
+          enum:
+          - Present
+          - Late
+          - Absent
+          type: string
+          minLength: 1
+        description: |-
+          * `Present` - Present
+          * `Late` - Late
+          * `Absent` - Absent
+      tags:
+      - Member attendance
+      security:
+      - bearerAuth: []
+      responses:
+        '400':
+          description: Invalid request or filter.
+        '401':
+          description: Missing, expired or revoked Bearer JWT.
+        '403':
+          description: ACCESS_DENIED for restricted membership/organisation or missing
+            member token context. Existing subscription/plan restriction codes also
+            apply to attendance writes.
+        '404':
+          description: Resource unavailable in own tenant/member scope, or page out
+            of range.
+        '429':
+          description: Request throttled. Honour Retry-After.
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberAttendancePage'
+          description: ''
+  /api/member/attendance/{id}/:
+    get:
+      operationId: attendance_retrieve
+      description: Own record in the authenticated organisation; other-member/cross-tenant/unknown
+        IDs return 404.
+      summary: Retrieve own attendance record
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Member attendance
+      security:
+      - bearerAuth: []
+      responses:
+        '400':
+          description: Invalid request or filter.
+        '401':
+          description: Missing, expired or revoked Bearer JWT.
+        '403':
+          description: ACCESS_DENIED for restricted membership/organisation or missing
+            member token context. Existing subscription/plan restriction codes also
+            apply to attendance writes.
+        '404':
+          description: Resource unavailable in own tenant/member scope, or page out
+            of range.
+        '429':
+          description: Request throttled. Honour Retry-After.
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberRecord'
+          description: ''
+  /api/member/attendance/scan/:
+    post:
+      operationId: attendance_scan_create
+      description: 'Self attendance using the dashboard signed QR. Domain codes: invalid_qr,
+        expired, not_started, closed, wrong_org, ineligible, duplicate, idempotency_conflict,
+        server_error. 401 authentication; 403 membership/account restrictions; 429
+        scan throttling. Temporary 503 responses are retryable with the same key.'
+      summary: Mark own attendance using a signed QR code
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        required: true
+      tags:
+      - Member attendance
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberScanRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MemberScanRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MemberScanRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberScanError400'
+          description: ''
+        '401':
+          description: Missing, expired or revoked Bearer JWT.
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberScanError403'
+          description: ''
+        '404':
+          description: Resource unavailable in own tenant/member scope, or page out
+            of range.
+        '429':
+          description: Request throttled. Honour Retry-After.
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberScanSuccess'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberScanError409'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberScanError503'
+          description: ''
+  /api/member/auth/find-organization/:
+    post:
+      operationId: auth_find_organization_create
+      description: Normalizes an organization identifier, resolves the organization,
+        and returns only branding and supported authentication methods before mobile
+        login.
+      summary: Find member mobile organization
+      tags:
+      - Member Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantDiscoveryRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TenantDiscoveryRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TenantDiscoveryRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantDiscoveryResponse'
+          description: ''
+        '400':
+          description: Invalid organization identifier
+        '403':
+          description: Organization suspended
+        '404':
+          description: Organization not found
+  /api/member/auth/forgot-password/:
+    post:
+      operationId: auth_forgot_password_create
+      description: Sends a tenant-scoped password reset link for an active mobile
+        tenant membership.
+      summary: Request member mobile password reset
+      tags:
+      - Member Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantPasswordResetRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TenantPasswordResetRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TenantPasswordResetRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetSimpleResponse'
+          description: ''
+  /api/member/auth/login/:
+    post:
+      operationId: auth_login_create
+      description: Resolves the tenant, validates an email or staff/matric identifier
+        and password, and issues JWT tokens directly. This mobile authentication surface
+        accepts any active tenant membership, including Members and tenant administrators.
+      summary: Log in to the member mobile app
+      tags:
+      - Member Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - organization_identifier
+              - login_identifier
+              - password
+              properties:
+                organization_identifier:
+                  type: string
+                login_identifier:
+                  type: string
+                password:
+                  type: string
+                  format: password
+                remember:
+                  type: boolean
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantLoginVerifyResponse'
+          description: ''
+        '400':
+          description: Invalid member login request
+        '403':
+          description: Tenant membership is not active
+  /api/member/auth/logout/:
+    post:
+      operationId: auth_logout_create
+      description: Requires the current refresh token in the body. Validates its user
+        and organisation binding and blacklists it. The access JWT remains valid until
+        expiry; delete both tokens on the client.
+      summary: Log out the current mobile tenant user
+      tags:
+      - Member Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - refresh
+              properties:
+                refresh:
+                  type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleMessageResponse'
+          description: ''
+        '400':
+          description: Current matching refresh token required.
+        '401':
+          description: Bearer JWT required.
+        '403':
+          description: Active membership required.
+  /api/member/auth/me/:
+    get:
+      operationId: auth_me_retrieve
+      description: Returns the authenticated user, tenant membership, access summary,
+        onboarding summary, and redirect target.
+      summary: Get current mobile tenant user
+      tags:
+      - Member Authentication
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberIdentityResponse'
+          description: ''
+        '401':
+          description: Bearer JWT required.
+        '403':
+          description: Active unrestricted organisation membership required.
+  /api/member/auth/refresh/:
+    post:
+      operationId: auth_refresh_create
+      description: Rotates a refresh token only when its user still has active tenant
+        membership.
+      summary: Refresh member mobile token
+      tags:
+      - Member Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - refresh
+              properties:
+                refresh:
+                  type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+          description: ''
+        '400':
+          description: Missing refresh token.
+        '401':
+          description: Invalid, expired, revoked or no longer authorised refresh token.
+        '429':
+          description: Authentication rate limit exceeded.
+  /api/member/auth/register/:
+    post:
+      operationId: auth_register_create
+      description: Accepts an existing user-access invitation once and completes account
+        setup. Then log in to obtain tokens. No public self-registration. Reused,
+        expired, revoked or mismatched invitations are rejected.
+      summary: Complete member mobile account setup
+      tags:
+      - Member Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - token
+              properties:
+                token:
+                  type: string
+                password:
+                  type: string
+                  format: password
+                password_confirm:
+                  type: string
+                  format: password
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - message
+                - invitation_id
+                - organization_id
+                - user_id
+                - created_user
+                - already_accepted
+                properties:
+                  message:
+                    type: string
+                  invitation_id:
+                    type: integer
+                  organization_id:
+                    type: integer
+                  user_id:
+                    type: integer
+                  created_user:
+                    type: boolean
+                  already_accepted:
+                    type: boolean
+          description: ''
+        '400':
+          description: Invalid, expired, revoked or consumed invitation or invalid
+            password.
+        '403':
+          description: Organisation or membership restricted.
+        '404':
+          description: User-access invitation not found.
+        '429':
+          description: Authentication rate limit exceeded.
+  /api/member/auth/reset-password/:
+    post:
+      operationId: auth_reset_password_create
+      description: Validates a signed organisation-bound reset token (15 minute lifetime),
+        rechecks active membership and updates the password using the shared reset
+        service. Tokens are single-use and cannot be used for another organisation.
+        Older unbound mobile links must be requested again.
+      summary: Confirm member mobile password reset
+      tags:
+      - Member Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantPasswordResetConfirmRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TenantPasswordResetConfirmRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TenantPasswordResetConfirmRequestRequest'
+        required: true
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleMessageResponse'
+          description: ''
+        '400':
+          description: Invalid reset request
+        '403':
+          description: Tenant membership is not active
+  /api/member/dashboard/:
+    get:
+      operationId: dashboard_retrieve
+      summary: Get personal attendance dashboard
+      tags:
+      - Member dashboard
+      security:
+      - bearerAuth: []
+      responses:
+        '400':
+          description: Invalid request or filter.
+        '401':
+          description: Missing, expired or revoked Bearer JWT.
+        '403':
+          description: ACCESS_DENIED for restricted membership/organisation or missing
+            member token context. Existing subscription/plan restriction codes also
+            apply to attendance writes.
+        '404':
+          description: Resource unavailable in own tenant/member scope, or page out
+            of range.
+        '429':
+          description: Request throttled. Honour Retry-After.
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberDashboard'
+          description: ''
+  /api/member/organisation/:
+    get:
+      operationId: organisation_retrieve
+      summary: Get own organisation details
+      tags:
+      - Member organisation
+      security:
+      - bearerAuth: []
+      responses:
+        '400':
+          description: Invalid request or filter.
+        '401':
+          description: Missing, expired or revoked Bearer JWT.
+        '403':
+          description: ACCESS_DENIED for restricted membership/organisation or missing
+            member token context. Existing subscription/plan restriction codes also
+            apply to attendance writes.
+        '404':
+          description: Resource unavailable in own tenant/member scope, or page out
+            of range.
+        '429':
+          description: Request throttled. Honour Retry-After.
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberOrganisation'
+          description: ''
+  /api/member/preferences/:
+    get:
+      operationId: preferences_retrieve
+      summary: Get personal notification preferences
+      tags:
+      - Member preferences
+      security:
+      - bearerAuth: []
+      responses:
+        '400':
+          description: Invalid request or filter.
+        '401':
+          description: Missing, expired or revoked Bearer JWT.
+        '403':
+          description: ACCESS_DENIED for restricted membership/organisation or missing
+            member token context. Existing subscription/plan restriction codes also
+            apply to attendance writes.
+        '404':
+          description: Resource unavailable in own tenant/member scope, or page out
+            of range.
+        '429':
+          description: Request throttled. Honour Retry-After.
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberPreference'
+          description: ''
+    patch:
+      operationId: preferences_partial_update
+      description: In-app alerts only. Requires an actual JSON boolean. Unknown fields
+        and empty bodies return 400.
+      summary: Update personal notification preferences
+      tags:
+      - Member preferences
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMemberPreferenceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMemberPreferenceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMemberPreferenceRequest'
+      security:
+      - bearerAuth: []
+      responses:
+        '400':
+          description: Invalid request or filter.
+        '401':
+          description: Missing, expired or revoked Bearer JWT.
+        '403':
+          description: ACCESS_DENIED for restricted membership/organisation or missing
+            member token context. Existing subscription/plan restriction codes also
+            apply to attendance writes.
+        '404':
+          description: Resource unavailable in own tenant/member scope, or page out
+            of range.
+        '429':
+          description: Request throttled. Honour Retry-After.
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberPreference'
+          description: ''
+  /api/member/profile/change-password/:
+    post:
+      operationId: profile_change_password_create
+      description: Requires an active mobile tenant token. Confirms the current password,
+        applies the configured password policy, and revokes active sessions and older
+        mobile refresh tokens.
+      summary: Change current mobile user password
+      tags:
+      - Member Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - current_password
+              - new_password
+              - new_password_confirm
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                new_password:
+                  type: string
+                  format: password
+                new_password_confirm:
+                  type: string
+                  format: password
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimpleMessageResponse'
+          description: ''
+        '400':
+          description: Invalid current password or new password
+        '401':
+          description: Authentication credentials were not provided or are invalid
+        '403':
+          description: Tenant membership is not active
+  /api/member/sessions/:
+    get:
+      operationId: member_sessions_list
+      description: Assigned audience sessions and retained own attendance history.
+        Dates use organisation timezone (UTC fallback). Lifecycle state is authoritative;
+        administrative roles confer no eligibility.
+      summary: List assigned sessions
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: page
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+      - in: query
+        name: state
+        schema:
+          enum:
+          - upcoming
+          - active
+          - ended
+          - cancelled
+          type: string
+          minLength: 1
+        description: |-
+          * `upcoming` - upcoming
+          * `active` - active
+          * `ended` - ended
+          * `cancelled` - cancelled
+      tags:
+      - Member sessions
+      security:
+      - bearerAuth: []
+      responses:
+        '400':
+          description: Invalid request or filter.
+        '401':
+          description: Missing, expired or revoked Bearer JWT.
+        '403':
+          description: ACCESS_DENIED for restricted membership/organisation or missing
+            member token context. Existing subscription/plan restriction codes also
+            apply to attendance writes.
+        '404':
+          description: Resource unavailable in own tenant/member scope, or page out
+            of range.
+        '429':
+          description: Request throttled. Honour Retry-After.
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberSessionPage'
+          description: ''
+  /api/member/sessions/{id}/:
+    get:
+      operationId: sessions_retrieve
+      description: Assigned session only; cross-tenant/ineligible IDs return 404.
+        No QR credentials.
+      summary: Retrieve an assigned session
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Member sessions
+      security:
+      - bearerAuth: []
+      responses:
+        '400':
+          description: Invalid request or filter.
+        '401':
+          description: Missing, expired or revoked Bearer JWT.
+        '403':
+          description: ACCESS_DENIED for restricted membership/organisation or missing
+            member token context. Existing subscription/plan restriction codes also
+            apply to attendance writes.
+        '404':
+          description: Resource unavailable in own tenant/member scope, or page out
+            of range.
+        '429':
+          description: Request throttled. Honour Retry-After.
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberSessionDetail'
+          description: ''
+components:
+  schemas:
+    MemberAttendancePage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRecord'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    MemberDashboard:
+      type: object
+      properties:
+        server_time:
+          type: string
+          format: date-time
+        summary:
+          $ref: '#/components/schemas/MemberSummary'
+        active_sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberSession'
+        upcoming_sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberSession'
+        recently_ended_session:
+          allOf:
+          - $ref: '#/components/schemas/MemberSession'
+          nullable: true
+        latest_record:
+          allOf:
+          - $ref: '#/components/schemas/MemberRecord'
+          nullable: true
+      required:
+      - active_sessions
+      - latest_record
+      - recently_ended_session
+      - server_time
+      - summary
+      - upcoming_sessions
+    MemberIdentityResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/TenantUserSummary'
+        organization:
+          $ref: '#/components/schemas/TenantOrganizationSummary'
+        membership:
+          $ref: '#/components/schemas/TenantMembershipSummary'
+        access:
+          $ref: '#/components/schemas/TenantAccessSummary'
+        onboarding:
+          $ref: '#/components/schemas/TenantOnboardingSummary'
+        redirect_target:
+          type: string
+      required:
+      - access
+      - membership
+      - onboarding
+      - organization
+      - redirect_target
+      - user
+    MemberOrganisation:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        subdomain:
+          type: string
+        code:
+          type: string
+        logo:
+          type: string
+          nullable: true
+        supportEmail:
+          type: string
+          nullable: true
+        timezone:
+          type: string
+      required:
+      - code
+      - id
+      - logo
+      - name
+      - subdomain
+      - supportEmail
+      - timezone
+    MemberPreference:
+      type: object
+      properties:
+        session_alerts_enabled:
+          type: boolean
+      required:
+      - session_alerts_enabled
+    MemberRecord:
+      type: object
+      properties:
+        id:
+          type: string
+        sessionId:
+          type: string
+        sessionName:
+          type: string
+        audience:
+          type: string
+        confirmedAt:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/StatusEnum'
+        manager:
+          type: string
+        organisation:
+          type: string
+      required:
+      - audience
+      - confirmedAt
+      - id
+      - manager
+      - organisation
+      - sessionId
+      - sessionName
+      - status
+    MemberScanError400:
+      type: object
+      properties:
+        status:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+        existingRecordId:
+          type: string
+      required:
+      - code
+      - message
+      - status
+    MemberScanError403:
+      type: object
+      properties:
+        status:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+        existingRecordId:
+          type: string
+      required:
+      - code
+      - message
+      - status
+    MemberScanError409:
+      type: object
+      properties:
+        status:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+        existingRecordId:
+          type: string
+      required:
+      - code
+      - message
+      - status
+    MemberScanError503:
+      type: object
+      properties:
+        status:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+        existingRecordId:
+          type: string
+      required:
+      - code
+      - message
+      - status
+    MemberScanRequest:
+      type: object
+      properties:
+        payload:
+          type: string
+          minLength: 1
+          maxLength: 8192
+      required:
+      - payload
+    MemberScanSuccess:
+      type: object
+      properties:
+        status:
+          type: string
+        record:
+          $ref: '#/components/schemas/MemberRecord'
+        server_time:
+          type: string
+          format: date-time
+      required:
+      - record
+      - server_time
+      - status
+    MemberSession:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        audience:
+          type: string
+        manager:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        state:
+          $ref: '#/components/schemas/StateEnum'
+        canMarkAttendance:
+          type: boolean
+        attendanceRecordId:
+          type: string
+          nullable: true
+      required:
+      - attendanceRecordId
+      - audience
+      - canMarkAttendance
+      - endsAt
+      - id
+      - manager
+      - name
+      - startsAt
+      - state
+    MemberSessionDetail:
+      type: object
+      properties:
+        session:
+          $ref: '#/components/schemas/MemberSession'
+        server_time:
+          type: string
+          format: date-time
+      required:
+      - server_time
+      - session
+    MemberSessionPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberSession'
+        server_time:
+          type: string
+          format: date-time
+      required:
+      - count
+      - next
+      - previous
+      - results
+      - server_time
+    MemberSummary:
+      type: object
+      properties:
+        present:
+          type: integer
+        late:
+          type: integer
+        absent:
+          type: integer
+        total:
+          type: integer
+        attendance_rate:
+          type: integer
+      required:
+      - absent
+      - attendance_rate
+      - late
+      - present
+      - total
+    PasswordResetSimpleResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+      - message
+    PatchedMemberPreferenceRequest:
+      type: object
+      properties:
+        session_alerts_enabled:
+          type: boolean
+    SimpleMessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+      - message
+    StateEnum:
+      enum:
+      - upcoming
+      - active
+      - ended
+      - cancelled
+      type: string
+      description: |-
+        * `upcoming` - upcoming
+        * `active` - active
+        * `ended` - ended
+        * `cancelled` - cancelled
+    StatusEnum:
+      enum:
+      - Present
+      - Late
+      - Absent
+      type: string
+      description: |-
+        * `Present` - Present
+        * `Late` - Late
+        * `Absent` - Absent
+    TenantAccessSummary:
+      type: object
+      properties:
+        roles:
+          type: array
+          items:
+            type: string
+        permissions:
+          type: array
+          items:
+            type: string
+        unit_scope:
+          type: array
+          items:
+            type: integer
+        audience_scope:
+          type: array
+          items:
+            type: integer
+        has_org_wide_role:
+          type: boolean
+      required:
+      - audience_scope
+      - has_org_wide_role
+      - permissions
+      - roles
+      - unit_scope
+    TenantDiscoveryAuthenticationResponse:
+      type: object
+      properties:
+        email_password:
+          type: boolean
+        google_sso:
+          type: boolean
+        microsoft_sso:
+          type: boolean
+      required:
+      - email_password
+      - google_sso
+      - microsoft_sso
+    TenantDiscoveryOrganizationResponse:
+      type: object
+      properties:
+        organization_id:
+          type: integer
+        name:
+          type: string
+        subdomain:
+          type: string
+        domain:
+          type: string
+        logo:
+          type: string
+          nullable: true
+        status:
+          type: string
+      required:
+      - domain
+      - logo
+      - name
+      - organization_id
+      - status
+      - subdomain
+    TenantDiscoveryRequestRequest:
+      type: object
+      properties:
+        subdomain:
+          type: string
+          minLength: 1
+      required:
+      - subdomain
+    TenantDiscoveryResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        organization:
+          $ref: '#/components/schemas/TenantDiscoveryOrganizationResponse'
+        authentication:
+          $ref: '#/components/schemas/TenantDiscoveryAuthenticationResponse'
+        next_step:
+          type: string
+      required:
+      - authentication
+      - next_step
+      - organization
+      - success
+    TenantLoginVerifyResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        tokens:
+          $ref: '#/components/schemas/TokenPair'
+        user:
+          $ref: '#/components/schemas/TenantUserSummary'
+        organization:
+          $ref: '#/components/schemas/TenantOrganizationSummary'
+        membership:
+          $ref: '#/components/schemas/TenantMembershipSummary'
+        access:
+          $ref: '#/components/schemas/TenantAccessSummary'
+        onboarding:
+          $ref: '#/components/schemas/TenantOnboardingSummary'
+        redirect_target:
+          type: string
+      required:
+      - access
+      - membership
+      - message
+      - onboarding
+      - organization
+      - redirect_target
+      - tokens
+      - user
+    TenantMembershipSummary:
+      type: object
+      properties:
+        membership_id:
+          type: integer
+        membership_status:
+          type: string
+        membership_type:
+          type: string
+        is_primary_admin:
+          type: boolean
+        unit_id:
+          type: integer
+          nullable: true
+      required:
+      - is_primary_admin
+      - membership_id
+      - membership_status
+      - membership_type
+      - unit_id
+    TenantOnboardingSummary:
+      type: object
+      properties:
+        status:
+          type: string
+          nullable: true
+        current_step:
+          type: string
+          nullable: true
+        launched:
+          type: boolean
+      required:
+      - current_step
+      - launched
+      - status
+    TenantOrganizationHintRequestRequest:
+      type: object
+      properties:
+        subdomain:
+          type: string
+          minLength: 1
+      required:
+      - subdomain
+    TenantOrganizationSummary:
+      type: object
+      properties:
+        organization_id:
+          type: integer
+        name:
+          type: string
+        subdomain:
+          type: string
+        status:
+          type: string
+      required:
+      - name
+      - organization_id
+      - status
+      - subdomain
+    TenantPasswordResetConfirmRequestRequest:
+      type: object
+      properties:
+        organization_hint:
+          $ref: '#/components/schemas/TenantOrganizationHintRequestRequest'
+        uid:
+          type: string
+          minLength: 1
+        token:
+          type: string
+          minLength: 1
+        new_password:
+          type: string
+          minLength: 8
+      required:
+      - new_password
+      - organization_hint
+      - token
+      - uid
+    TenantPasswordResetRequestRequest:
+      type: object
+      properties:
+        organization_hint:
+          $ref: '#/components/schemas/TenantOrganizationHintRequestRequest'
+        email:
+          type: string
+          format: email
+          minLength: 1
+      required:
+      - email
+      - organization_hint
+    TenantUserSummary:
+      type: object
+      properties:
+        user_id:
+          type: integer
+        email:
+          type: string
+          format: email
+        first_name:
+          type: string
+          nullable: true
+        last_name:
+          type: string
+          nullable: true
+      required:
+      - email
+      - first_name
+      - last_name
+      - user_id
+    TokenPair:
+      type: object
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
+servers:
+- url: http://127.0.0.1:8000
+  description: Local
+- url: https://synkup-backend.onrender.com
+  description: Render

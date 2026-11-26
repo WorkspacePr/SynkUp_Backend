@@ -22,7 +22,7 @@ from api.docs.session_docs import (
     delete_session_docs, events_session_docs, export_attendance_docs,
     extend_session_docs, late_allowance_docs, list_sessions_docs,
     overview_attendance_docs, qr_session_docs, retrieve_session_docs,
-    session_action_docs, update_session_docs,
+    schedule_session_docs, session_action_docs, update_session_docs,
 )
 
 def ok(data,message='OK',status_code=200): return Response({'success':True,'data':data,'message':message,'errors':None},status=status_code)
@@ -117,6 +117,9 @@ class SessionViewSet(viewsets.ModelViewSet):
     @session_action_docs
     @action(detail=True,methods=['post'])
     def start(self,request,session_id=None): return self._transition(request,AttendanceSession.LIVE,'Session started successfully')
+    @schedule_session_docs
+    @action(detail=True,methods=['post'])
+    def schedule(self,request,session_id=None): return self._transition(request,AttendanceSession.SCHEDULED,'Session scheduled successfully')
     @session_action_docs
     @action(detail=True,methods=['post'])
     def complete(self,request,session_id=None): return self._transition(request,AttendanceSession.COMPLETED,'Session completed successfully')
@@ -178,7 +181,7 @@ class SessionViewSet(viewsets.ModelViewSet):
             if reason: status_label='Flagged'
             elif not record: status_label='Absent'
             else: status_label={'PRESENT':'Present','LATE':'Late'}.get(record.corrected_status or record.status,(record.corrected_status or record.status).title())
-            row={'id':str(record.record_id) if record else None,'user_name':display_name,'member_id':identifiers.get(user.pk),'check_in_time':record.recorded_at_server.isoformat() if record else None,'status':status_label,'method':record.creation_source if record else None,'notes':reason or None}
+            row={'id':str(record.record_id) if record else None,'user_name':display_name,'member_id':identifiers.get(user.pk),'check_in_time':record.recorded_at_server.isoformat() if record and record.recorded_at_server else None,'status':status_label,'method':record.creation_source if record else None,'notes':reason or None}
             rows.append(row)
         if p.get('search'):
             search=p['search'].strip().casefold(); rows=[row for row in rows if search in (row['user_name'] or '').casefold() or search in (row['member_id'] or '').casefold()]
@@ -224,7 +227,7 @@ class SessionViewSet(viewsets.ModelViewSet):
             display_name=(getattr(membership,'display_name',None) or ' '.join(filter(None,[user.first_name,user.last_name])) or user.username).strip()
             reason=(record.correction_reason or '').strip() if record else ''
             label='Flagged' if reason else 'Absent' if not record else {'PRESENT':'Present','LATE':'Late'}.get(record.corrected_status or record.status,(record.corrected_status or record.status).title())
-            writer.writerow([display_name,identifiers.get(user.pk,''),record.recorded_at_server.isoformat() if record else '',label,record.creation_source if record else '',reason])
+            writer.writerow([display_name,identifiers.get(user.pk,''),record.recorded_at_server.isoformat() if record and record.recorded_at_server else '',label,record.creation_source if record else '',reason])
         return response
     @events_session_docs
     @action(detail=True,methods=['get'],url_path='events')

@@ -1,6 +1,7 @@
 """Tenant Settings API documentation for drf-spectacular."""
 from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema
 from rest_framework import serializers
+from api.settings_serializers import AccountProfileUpdateSerializer
 
 
 SETTINGS_TAG = "Tenant - Settings"
@@ -121,4 +122,21 @@ password_reset_docs = extend_schema(
     tags=[SETTINGS_TAG], summary="Send a password reset link to the signed-in account",
     description="Uses the existing tenant password-reset workflow and derives the recipient and tenant entirely from the authenticated session.",
     request=None, responses={200: SettingsMessageSerializer},
+)
+
+
+account_profile_patch_docs = extend_schema(
+    tags=[SETTINGS_TAG], summary="Update the signed-in account profile",
+    description=("Requires authentication and active organization membership. Super Admin, Unit Admin and Audience Admin "
+                 "can update their own names without organization-wide permissions. Only first_name and last_name are accepted; "
+                 "at least one is required. Values must be strings, trimmed, non-blank, non-null, and at most 150 characters "
+                 "(or the model limit if lower). Unknown fields, including user IDs and privilege fields, are rejected. "
+                 "Returns fresh profile details directly, using the same identity as Settings current_user."),
+    request=AccountProfileUpdateSerializer,
+    responses={200: CurrentSettingsUserSerializer, 400: OpenApiResponse(description="Field-specific validation errors"),
+               401: OpenApiResponse(description="Authentication required"),
+               403: OpenApiResponse(description="Active organization membership required")},
+    examples=[OpenApiExample("Update names", request_only=True, value={'first_name': 'Jane', 'last_name': 'Doe'}),
+              OpenApiExample("Updated profile", response_only=True, value={
+                  'user_id': 123, 'email': 'jane@example.com', 'first_name': 'Jane', 'last_name': 'Doe', 'full_name': 'Jane Doe'})],
 )

@@ -4,12 +4,15 @@ from . import views
 
 from .views.system_admin.organization_views import SystemAdminOrganizationViewSet
 from .views.system_admin.module_views import SystemAdminModuleViewSet
-from .views.tenant_settings_view import TenantSettingsView, OrganizationSettingsView, EmailChangeView, EmailChangeConfirmView, PasswordChangeView, PasswordResetView
+from .views.tenant_settings_view import TenantSettingsView, AccountProfileView, OrganizationSettingsView, EmailChangeView, EmailChangeConfirmView, PasswordChangeView, PasswordResetView
 from .views.session_view import SessionViewSet
 from .views.attendance_checkin_view import AttendanceCheckInView
+from .views.member_view import (MemberScanView, MemberAttendanceView, MemberAttendanceDetailView,
+    MemberSessionsView, MemberSessionDetailView, MemberDashboardView, MemberOrganisationView, MemberPreferencesView)
 from .views.attendance_correction_view import AttendanceCorrectionView
 from .views.super_admin_dashboard_view import SuperAdminDashboardView
 from .views.unit_admin_dashboard_view import UnitAdminDashboardView
+from .views.v1_audience_management_view import AudienceEligibleUsersView, V1AudienceViewSet
 
 from drf_spectacular.views import (
     SpectacularAPIView,
@@ -71,13 +74,24 @@ router.register(
 )
 router.register(r'reports', views.ReportViewSet, basename='reports')
 router.register(r'v1/sessions', SessionViewSet, basename='v1-sessions')
+router.register(r'v1/audiences', V1AudienceViewSet, basename='v1-audiences')
 
 urlpatterns = [
+    path('member/attendance/scan/', MemberScanView.as_view(), name='member-scan'),
+    path('member/attendance/', MemberAttendanceView.as_view(), name='member-attendance'),
+    path('member/attendance/<uuid:pk>/', MemberAttendanceDetailView.as_view(), name='member-attendance-detail'),
+    path('member/sessions/', MemberSessionsView.as_view(), name='member-sessions'),
+    path('member/sessions/<uuid:pk>/', MemberSessionDetailView.as_view(), name='member-session-detail'),
+    path('member/dashboard/', MemberDashboardView.as_view(), name='member-dashboard'),
+    path('member/organisation/', MemberOrganisationView.as_view(), name='member-organisation'),
+    path('member/preferences/', MemberPreferencesView.as_view(), name='member-preferences'),
     path('v1/dashboard/super-admin/', SuperAdminDashboardView.as_view(), name='v1-super-admin-dashboard'),
     path('v1/dashboard/unit-admin/', UnitAdminDashboardView.as_view(), name='v1-unit-admin-dashboard'),
+    path('v1/units/<int:unit_id>/audience-eligible-users/', AudienceEligibleUsersView.as_view(), name='v1-audience-eligible-users'),
     path('v1/attendance/check-in/', AttendanceCheckInView.as_view(), name='v1-attendance-check-in'),
     path('v1/sessions/<uuid:session_id>/attendance/<uuid:record_id>/correct/', AttendanceCorrectionView.as_view(), name='v1-attendance-correct'),
     path('settings/', TenantSettingsView.as_view(), name='tenant-settings'),
+    path('settings/account/profile/', AccountProfileView.as_view(), name='tenant-settings-account-profile'),
     path('settings/organization/', OrganizationSettingsView.as_view(), name='tenant-settings-organization'),
     path('settings/account/email-change/', EmailChangeView.as_view(), name='tenant-settings-email-change'),
     path('settings/account/email-change/confirm/', EmailChangeConfirmView.as_view(), name='tenant-settings-email-change-confirm'),

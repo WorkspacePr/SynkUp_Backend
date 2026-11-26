@@ -23,6 +23,7 @@ class AttendanceSession(models.Model):
     scheduled_end_at = models.DateTimeField()
     actual_started_at = models.DateTimeField(null=True, blank=True)
     actual_ended_at = models.DateTimeField(null=True, blank=True)
+    attendance_finalized_at = models.DateTimeField(null=True, blank=True)
     late_allowance_minutes = models.PositiveSmallIntegerField()
     eligibility_rule = models.JSONField(default=dict)
     qr_refresh_interval_seconds = models.PositiveSmallIntegerField()
@@ -95,15 +96,15 @@ class AttendanceQRToken(models.Model):
 
 
 class AttendanceRecord(models.Model):
-    PRESENT, LATE = 'PRESENT', 'LATE'
-    STATUS_CHOICES = [(PRESENT, 'Present'), (LATE, 'Late')]
+    PRESENT, LATE, ABSENT = 'PRESENT', 'LATE', 'ABSENT'
+    STATUS_CHOICES = [(PRESENT, 'Present'), (LATE, 'Late'), (ABSENT, 'Absent')]
     record_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organization = models.ForeignKey('Organizations', on_delete=models.PROTECT, related_name='attendance_records')
     unit = models.ForeignKey('Unit', on_delete=models.PROTECT, related_name='attendance_records')
     audience = models.ForeignKey('OrganizationAudience', on_delete=models.PROTECT, related_name='attendance_records')
     session = models.ForeignKey(AttendanceSession, on_delete=models.PROTECT, related_name='records')
     user = models.ForeignKey('Users', on_delete=models.PROTECT, related_name='attendance_records')
-    recorded_at_server = models.DateTimeField()
+    recorded_at_server = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES)
     validation_result = models.CharField(max_length=64, default='ATTENDANCE_RECORDED')
     creation_source = models.CharField(max_length=32, default='QR_CHECK_IN')

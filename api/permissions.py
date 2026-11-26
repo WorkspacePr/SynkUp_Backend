@@ -508,13 +508,22 @@ class IsActiveMobileTenantUser(BasePermission):
     """Requires an active tenant-scoped token for the mobile app surface."""
 
     def has_permission(self, request, view):
+        from rest_framework.exceptions import AuthenticationFailed, PermissionDenied, NotAuthenticated
+        from rest_framework_simplejwt.utils import get_md5_hash_password
+        if not request.user or not request.user.is_authenticated:
+            raise NotAuthenticated()
         token = getattr(request, "auth", None)
         organization_id = token.get("organization_id") if token else None
         if not organization_id:
-            return False
+            raise PermissionDenied('An organisation-bound token is required.')
         membership = get_active_membership(request.user, organization=organization_id)
         if not membership:
-            return False
+            raise PermissionDenied('Active membership is required.')
+        if membership.organization.status not in {'active', 'trial'}:
+            raise PermissionDenied('Organisation access is restricted.')
+        changed = request.user.password_changed_at
+        if (token.get('member_password_hash') and token['member_password_hash'] != get_md5_hash_password(request.user.password)) or (changed and token.get('iat', 0) < int(changed.timestamp())):
+            raise AuthenticationFailed('This token is no longer valid.', code='token_revoked')
         request.member_membership = membership
         return True
 

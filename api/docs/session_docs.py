@@ -233,6 +233,18 @@ session_action_docs = extend_schema(
     responses={200: SessionResponseSerializer, 400: OpenApiResponse(description="Invalid action or session state"), 403: OpenApiResponse(description="Access denied"), 409: OpenApiResponse(description="Session state or version conflict")},
 )
 
+schedule_session_docs = extend_schema(
+    tags=[SESSION_TAG], summary="Schedule a draft attendance session",
+    description=("Performs the optimistic-locking transition DRAFT to SCHEDULED. It validates the authenticated "
+                 "tenant and audience scope, session times, active audience state, and overlap rules. Repeating the "
+                 "operation returns a controlled 409 response containing the current session snapshot."),
+    request=SessionActionRequestSerializer,
+    responses={200: SessionResponseSerializer, 400: OpenApiResponse(description="Invalid session schedule"),
+               403: OpenApiResponse(description="Audience or unit scope denied"),
+               404: OpenApiResponse(description="Session not found in authenticated tenant"),
+               409: OpenApiResponse(description="Stale version, overlap, or invalid lifecycle state")},
+)
+
 extend_session_docs = extend_schema(
     tags=[SESSION_TAG], summary="Extend a session end time", request=SessionExtendRequestSerializer,
     responses={200: SessionResponseSerializer, 400: OpenApiResponse(description="Invalid end time"), 403: OpenApiResponse(description="Access denied"), 409: OpenApiResponse(description="Version conflict or overlapping session")},
@@ -245,7 +257,9 @@ late_allowance_docs = extend_schema(
 
 qr_session_docs = extend_schema(
     tags=[SESSION_TAG], summary="Get the session QR token",
-    responses={200: OpenApiTypes.OBJECT, 403: OpenApiResponse(description="Access denied")},
+    description="Returns the current rotating token and configured refresh interval only while the session is LIVE.",
+    responses={200: OpenApiTypes.OBJECT, 403: OpenApiResponse(description="Access denied"),
+               409: OpenApiResponse(description="Session is not LIVE")},
 )
 
 events_session_docs = extend_schema(

@@ -12,6 +12,11 @@ class TenantContextMiddleware:
         return self.get_response(request)
 
     def process_view(self, request, view_func, view_args, view_kwargs):
+        # Mobile views resolve organisation authority exclusively from the JWT.
+        # Authentication/account recovery must not be blocked before DRF auth;
+        # attendance writes apply the shared subscription policy in check_in.
+        if request.path.startswith('/api/member/'):
+            return None
         attach_tenant_context(request)
         organization = getattr(request, 'organization', None)
         billing_recovery_path = request.path.startswith((
