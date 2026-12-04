@@ -9,6 +9,7 @@ from django.core.files.base import ContentFile
 from django.core import signing
 from django.db import transaction
 from django.db.models import Count, Q
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -30,10 +31,11 @@ SAFE_FAILURE_MESSAGE = "We couldn't generate this report. Please try again."
 def _allowed_scope(user, organization, scope, unit=None, audience=None):
     if user_has_organization_role(user, organization, {TENANT_SUPER_ADMIN}):
         return True
+    assignments = get_user_organization_role_assignments(user, organization)
     if scope == 'unit' and unit:
-        return user_has_organization_role(user, organization, {TENANT_UNIT_ADMIN}, unit=unit)
+        return assignments.filter(role__name=TENANT_UNIT_ADMIN, unit=unit).exists()
     if scope == 'audience' and audience:
-        return user_has_organization_role(user, organization, {TENANT_AUDIENCE_ADMIN}, unit=audience.unit, audience=audience) or user_has_organization_role(user, organization, {TENANT_UNIT_ADMIN}, unit=audience.unit)
+        return assignments.filter(role__name=TENANT_AUDIENCE_ADMIN, audience=audience).exists() or assignments.filter(role__name=TENANT_UNIT_ADMIN, unit=audience.unit).exists()
     return False
 
 
@@ -83,6 +85,8 @@ def request_report(*, organization, user, validated_data, request):
         if idem:
             existing = Reports.objects.select_for_update().filter(organization=organization, generated_by=user, idempotency_key=idem, status='generating').first()
             if existing:
+                if (existing.scope, existing.unit_id, existing.audience_id) != (scope, getattr(unit, 'pk', None), getattr(audience, 'pk', None)):
+                    raise ValidationError({'scope': 'This idempotency key belongs to a different report scope.'})
                 return existing
         report_id = (Reports.objects.select_for_update().order_by('-report_id').values_list('report_id', flat=True).first() or 0) + 1
         name = validated_data.get('name') or f"{dict(Reports.REPORT_TYPES)[report_type]} - {timezone.localdate():%Y-%m-%d}"
@@ -96,15 +100,15 @@ def _scoped_sessions(report):
     qs = AttendanceSession.objects.filter(organization=report.organization)
     if report.unit_id: qs = qs.filter(unit_id=report.unit_id)
     if report.audience_id: qs = qs.filter(audience_id=report.audience_id)
-    if report.filters.get('start_date'): qs = qs.filter(start_time__date__gte=report.filters['start_date'])
-    if report.filters.get('end_date'): qs = qs.filter(start_time__date__lte=report.filters['end_date'])
+    if report.filters.get('start_date'): qs = qs.filter(scheduled_start_at__date__gte=report.filters['start_date'])
+    if report.filters.get('end_date'): qs = qs.filter(scheduled_start_at__date__lte=report.filters['end_date'])
     return qs
 
 
 def _rows(report):
     if report.report_type == 'attendance_summary':
-        sessions = _scoped_sessions(report); records = AttendanceRecord.objects.filter(session__in=sessions)
-        total = records.count(); present = records.filter(status__in=['present', 'late']).count()
+        sessions = _scoped_sessions(report); records = AttendanceRecord.objects.filter(session__in=sessions).annotate(effective_status=Coalesce('corrected_status', 'status'))
+        total = records.count(); present = records.filter(effective_status__in=[AttendanceRecord.PRESENT, AttendanceRecord.LATE]).count()
         yield ['sessions', 'records', 'present_or_late', 'attendance_rate']; yield [sessions.count(), total, present, f'{(present / total * 100) if total else 0:.2f}%']; return
     if report.report_type == 'user_roster':
         qs = OrganizationUsers.objects.filter(organization=report.organization, is_active=True).select_related('user', 'unit')
@@ -118,7 +122,7 @@ def _rows(report):
         session_ids = _scoped_sessions(report).values_list('session_id', flat=True)
         yield ['audience', 'user_id', 'name', 'attendance_records', 'present_or_late']
         for member in members:
-            r = AttendanceRecord.objects.filter(session_id__in=session_ids, user=member.user).aggregate(total=Count('record_id'), present=Count('record_id', filter=Q(status__in=['present', 'late'])))
+            r = AttendanceRecord.objects.filter(session_id__in=session_ids, user=member.user).annotate(effective_status=Coalesce('corrected_status', 'status')).aggregate(total=Count('record_id'), present=Count('record_id', filter=Q(effective_status__in=[AttendanceRecord.PRESENT, AttendanceRecord.LATE])))
             yield [audience.name, member.user_id, member.user.username, r['total'], r['present']]
         return
     yield ['unit', 'active_users', 'active_audiences', 'attendance_sessions', 'attendance_records']
@@ -132,14 +136,16 @@ def _rows(report):
 def generate_report(report_id):
     """Worker entry point; call only from a queue worker/management command."""
     with transaction.atomic():
-        job = ReportGenerationJob.objects.select_for_update().select_related('report__organization', 'report__generated_by').filter(report_id=report_id, status='queued').first()
+        # Lock only the job row. Joining nullable report relations here makes
+        # PostgreSQL reject FOR UPDATE on the outer-joined tables.
+        job = ReportGenerationJob.objects.select_for_update().filter(report_id=report_id, status='queued').first()
         if not job: return False
         job.status, job.attempts, job.started_at = 'running', job.attempts + 1, timezone.now(); job.save(update_fields=['status', 'attempts', 'started_at'])
     report = job.report
     try:
         stream = io.StringIO(newline=''); writer = csv.writer(stream); [writer.writerow(row) for row in _rows(report)]
         content = stream.getvalue().encode('utf-8'); key = f'private/reports/{report.organization_id}/{report.report_id}-{hashlib.sha256(content).hexdigest()[:12]}.csv'
-        get_report_storage().save(key, ContentFile(content))
+        key = get_report_storage().save(key, ContentFile(content))
         now = timezone.now(); report.status='ready'; report.file_key=key; report.file_name=f'{report.name}.csv'; report.file_size=len(content); report.content_type='text/csv'; report.completed_at=now; report.expires_at=now + DOWNLOAD_TTL; report.failure_code=None; report.failure_detail=None; report.save()
         job.status='completed'; job.finished_at=now; job.save(update_fields=['status','finished_at'])
         _notify(report, 'Your report is ready to download.')

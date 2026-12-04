@@ -30,6 +30,7 @@ from api.serializers_docs import (
     TenantPasswordChangeRequiredResponse,
 )
 from api.serializers import UserSerializer
+from api.serializers_docs import MemberIdentityResponse, TokenPair
 
 # ------------------------------------------------------------
 # Register
@@ -241,7 +242,7 @@ member_login_docs = extend_schema(
         "password": {"type": "string", "format": "password"}, "remember": {"type": "boolean"},
     }}},
     responses={
-        200: TenantLoginStep1Response,
+        200: TenantLoginVerifyResponse,
         400: OpenApiResponse(description="Invalid member login request"),
         403: OpenApiResponse(description="Tenant membership is not active"),
     },
@@ -263,7 +264,7 @@ member_discovery_docs = extend_schema(
 member_register_docs = extend_schema(
     tags=["Member Authentication"],
     summary="Complete member mobile account setup",
-    description="Accepts an existing user-access invitation and completes the invitation-backed mobile account setup flow.",
+    description="Accepts an existing user-access invitation once and completes account setup. Then log in to obtain tokens. No public self-registration. Reused, expired, revoked or mismatched invitations are rejected.",
     request={
         "application/json": {
             "type": "object",
@@ -275,7 +276,13 @@ member_register_docs = extend_schema(
             },
         }
     },
-    responses={200: SimpleMessageResponse, 400: OpenApiResponse(description="Invalid invitation or setup request")},
+    responses={200: {'type': 'object', 'required': ['message', 'invitation_id', 'organization_id', 'user_id', 'created_user', 'already_accepted'],
+        'properties': {'message': {'type': 'string'}, 'invitation_id': {'type': 'integer'}, 'organization_id': {'type': 'integer'},
+        'user_id': {'type': 'integer'}, 'created_user': {'type': 'boolean'}, 'already_accepted': {'type': 'boolean'}}},
+        400: OpenApiResponse(description="Invalid, expired, revoked or consumed invitation or invalid password."),
+        403: OpenApiResponse(description="Organisation or membership restricted."),
+        404: OpenApiResponse(description="User-access invitation not found."),
+        429: OpenApiResponse(description="Authentication rate limit exceeded.")},
 )
 
 member_token_refresh_docs = extend_schema(
@@ -289,7 +296,9 @@ member_token_refresh_docs = extend_schema(
             "properties": {"refresh": {"type": "string"}},
         }
     },
-    responses={200: OpenApiResponse(description="New access token and, when rotation is enabled, refresh token")},
+    responses={200: TokenPair, 400: OpenApiResponse(description='Missing refresh token.'),
+               401: OpenApiResponse(description='Invalid, expired, revoked or no longer authorised refresh token.'),
+               429: OpenApiResponse(description='Authentication rate limit exceeded.')},
 )
 
 member_change_password_docs = extend_schema(
@@ -345,15 +354,18 @@ member_resend_otp_docs = extend_schema(
 member_logout_docs = extend_schema(
     tags=["Member Authentication"],
     summary="Log out the current mobile tenant user",
-    description="Logs out an authenticated mobile tenant user and blacklists a supplied refresh token when supported.",
-    responses={200: SimpleMessageResponse},
+    description="Requires the current refresh token in the body. Validates its user and organisation binding and blacklists it. The access JWT remains valid until expiry; delete both tokens on the client.",
+    request={'application/json': {'type': 'object', 'required': ['refresh'], 'properties': {'refresh': {'type': 'string'}}}},
+    responses={200: SimpleMessageResponse, 400: OpenApiResponse(description='Current matching refresh token required.'),
+        401: OpenApiResponse(description='Bearer JWT required.'), 403: OpenApiResponse(description='Active membership required.')},
 )
 
 member_me_docs = extend_schema(
     tags=["Member Authentication"],
     summary="Get current mobile tenant user",
     description="Returns the authenticated user, tenant membership, access summary, onboarding summary, and redirect target.",
-    responses={200: TenantLoginVerifyResponse},
+    responses={200: MemberIdentityResponse, 401: OpenApiResponse(description='Bearer JWT required.'),
+        403: OpenApiResponse(description='Active unrestricted organisation membership required.')},
 )
 
 member_password_reset_request_docs = extend_schema(
@@ -367,7 +379,7 @@ member_password_reset_request_docs = extend_schema(
 member_password_reset_confirm_docs = extend_schema(
     tags=["Member Authentication"],
     summary="Confirm member mobile password reset",
-    description="Validates a tenant-scoped password reset token and updates the password when mobile tenant membership is active.",
+    description="Validates a signed organisation-bound reset token (15 minute lifetime), rechecks active membership and updates the password using the shared reset service. Tokens are single-use and cannot be used for another organisation. Older unbound mobile links must be requested again.",
     request=TenantPasswordResetConfirmRequest,
     responses={
         200: SimpleMessageResponse,

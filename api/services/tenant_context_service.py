@@ -17,6 +17,7 @@ from api.services.audit_service import log_tenant_action
 
 
 TENANT_ROUTE_PREFIXES = (
+    "/api/v1/search/",
     "/api/subscription/",
     "/api/organizations/",
     "/api/organization-subscriptions/",

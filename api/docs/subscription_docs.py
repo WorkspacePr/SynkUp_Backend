@@ -196,6 +196,7 @@ class PaymentMethodSetupResponseSerializer(serializers.Serializer):
     provider = serializers.CharField()
     setup_id = serializers.CharField()
     setup_url = serializers.URLField()
+    return_url = serializers.URLField(required=False)
 
 
 class PaymentMethodDisplaySerializer(serializers.Serializer):
@@ -291,10 +292,15 @@ payment_method_setup_docs = extend_schema(
     tags=[TENANT_SUBSCRIPTION_TAG],
     summary="Start payment-method setup",
     description=(
-        "Creates a provider-hosted payment-method setup session. Raw card numbers, security codes, and track data "
-        "must never be sent to this API and are never stored by the application."
+        "For an active Paystack subscription, returns Paystack's hosted subscription-management link. "
+        "Only the primary billing Super Admin can start it. Paystack's manage link does not support a custom "
+        "return redirect; the returned return_url is for a frontend Return to SynkUp link. "
+        "GET payment-method/setup/{setup_id}/ after the user returns to confirm Paystack's current "
+        "subscription authorization. Card numbers and security codes never pass through this API."
     ),
     request=PaymentMethodSetupSerializer,
+    examples=[OpenApiExample('Setup request', value={'return_url': 'https://app.example.com/dashboard/subscription'}, request_only=True),
+              OpenApiExample('Setup response', value={'provider': 'paystack', 'setup_id': 'd8f72731-bf9b-497f-a8c6-c6f03646ced0', 'setup_url': 'https://paystack.com/manage/subscriptions/...', 'return_url': 'https://app.example.com/dashboard/subscription?payment_method_setup_id=d8f72731-bf9b-497f-a8c6-c6f03646ced0'}, response_only=True, status_codes=['201'])],
     responses={201: PaymentMethodSetupResponseSerializer, 400: OpenApiResponse(description="Invalid return URL"), 403: OpenApiResponse(description="Active tenant Super Admin role required")},
 )
 

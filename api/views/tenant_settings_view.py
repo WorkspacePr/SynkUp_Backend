@@ -12,19 +12,21 @@ from datetime import timedelta
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
+from api.permissions import IsActiveTenantMember, IsTenantSuperAdmin
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework.response import Response
 
 from api.models import LoginSessions, OrganizationUsers, PendingEmailChange, Users
 from api.permissions import user_can_update_onboarding
+from api.settings_serializers import AccountProfileUpdateSerializer
 from api.services.audit_service import log_tenant_action
 from api.services.auth_service import get_tenant_access_summary, request_tenant_password_reset
 from api.services.tenant_context_service import require_tenant_context
 from api.utils.emailing import send_html_email
 from api.docs.settings_docs import (
     settings_bootstrap_docs, organization_settings_patch_docs, email_change_request_docs,
-    email_change_confirm_docs, password_change_docs, password_reset_docs,
+    email_change_confirm_docs, password_change_docs, password_reset_docs, account_profile_patch_docs,
 )
 
 
@@ -48,8 +50,38 @@ def _audit(request, organization, action, result='success', **kwargs):
         target_display=kwargs.pop('target_display', organization.name), result=result, request=request, **kwargs)
 
 
+def _current_user_data(user):
+    return {
+        'user_id': user.user_id, 'email': user.email,
+        'first_name': user.first_name, 'last_name': user.last_name,
+        'full_name': ' '.join(x for x in [user.first_name, user.last_name] if x).strip(),
+    }
+
+
+class AccountProfileView(APIView):
+    permission_classes = [IsAuthenticated, IsActiveTenantMember]
+
+    @account_profile_patch_docs
+    def patch(self, request):
+        organization = require_tenant_context(request)
+        serializer = AccountProfileUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            user = Users.objects.select_for_update().get(pk=request.user.pk)
+            before = _current_user_data(user)
+            for field, value in serializer.validated_data.items():
+                setattr(user, field, value)
+            user.save(update_fields=[*serializer.validated_data, 'updated_at'])
+            user.refresh_from_db()
+            after = _current_user_data(user)
+            _audit(request, organization, 'Updated account profile',
+                   target_entity_type='user', target_entity_id=user.user_id,
+                   target_display=user.email, before_data=before, after_data=after)
+        return Response(after)
+
+
 class TenantSettingsView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsActiveTenantMember]
 
     @settings_bootstrap_docs
     def get(self, request):
@@ -57,17 +89,13 @@ class TenantSettingsView(APIView):
         membership = request.organization_membership
         access = get_tenant_access_summary(request.user, organization, membership)
         roles = access['roles']
-        return Response({'organization': _org_data(organization), 'current_user': {
-            'user_id': request.user.user_id, 'email': request.user.email,
-            'first_name': request.user.first_name, 'last_name': request.user.last_name,
-            'full_name': ' '.join(x for x in [request.user.first_name, request.user.last_name] if x).strip(),
-        }, 'access': {**access, 'effective_role': roles[0] if roles else None},
+        return Response({'organization': _org_data(organization), 'current_user': _current_user_data(request.user), 'access': {**access, 'effective_role': roles[0] if roles else None},
         'attendance_policy': {'dynamic_qr_only': True, 'members_only_check_in': True,
                               'online_validation_only': True, 'configurable': False}})
 
 
 class OrganizationSettingsView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsTenantSuperAdmin]
 
     @organization_settings_patch_docs
     def patch(self, request):

@@ -385,7 +385,7 @@ onboarding_audiences_docs = extend_schema(
                         "audience_id": 11,
                         "organization": 45,
                         "name": "JSS 1",
-                        "audience_type": "Student Group",
+                        "audience_type": "class",
                         "unit": 7,
                         "description": "Junior secondary students",
                         "expected_member_count": 120,
@@ -405,7 +405,11 @@ onboarding_audiences_docs = extend_schema(
 onboarding_audiences_create_docs = extend_schema(
     tags=["Onboarding"],
     summary="Create onboarding audience",
-    description="Creates a new audience record during onboarding and returns the saved audience payload.",
+    description=(
+        "Creates a new audience record during onboarding and returns the saved audience payload. "
+        "audience_type must be an active item returned by GET /api/reference-data/audience_type/. "
+        "Seeded codes are class, department, team, service_group, event_group, cohort, unit_group, and other."
+    ),
     request=OnboardingAudienceSetupSerializer,
     responses={
         201: OnboardingAudienceSetupSerializer,
@@ -418,10 +422,14 @@ onboarding_audiences_create_docs = extend_schema(
 onboarding_audience_update_docs = extend_schema(
     tags=["Onboarding"],
     summary="Update onboarding audience",
-    description="Updates an existing onboarding audience within the resolved tenant scope.",
+    description=(
+        "Updates an existing onboarding audience within the resolved tenant scope. "
+        "audience_type must be an active item returned by GET /api/reference-data/audience_type/."
+    ),
     request=OnboardingAudienceSetupSerializer,
     responses={
         200: OnboardingAudienceSetupSerializer,
+        400: OpenApiResponse(description="Validation failed, including an invalid or inactive audience_type"),
         403: OpenApiResponse(description="Access denied"),
         404: OpenApiResponse(description="Audience not found in resolved tenant scope"),
     },

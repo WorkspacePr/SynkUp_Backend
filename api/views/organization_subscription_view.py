@@ -15,7 +15,7 @@ from ..services.subscription_service import (
     create_or_update_subscription,
     cancel_subscription,
 )
-from ..permissions import PLATFORM_BILLING_ROLES, TENANT_SUPER_ADMIN, user_can_manage_billing, user_has_organization_role, user_has_platform_role
+from ..permissions import IsTenantSuperAdmin, PLATFORM_BILLING_ROLES, TENANT_SUPER_ADMIN, user_can_manage_billing, user_has_organization_role, user_has_platform_role
 from ..services.audit_service import log_tenant_action
 from ..services.platform_audit_service import log_platform_action
 from ..services.tenant_context_service import require_tenant_context, validate_tenant_payload_scope
@@ -30,7 +30,7 @@ from ..docs.subscription_docs import (
 class OrganizationSubscriptionViewSet(viewsets.ModelViewSet):
 
     serializer_class = OrganizationSubscriptionSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsTenantSuperAdmin]
     queryset = OrganizationSubscription.objects.all()
 
     def initial(self, request, *args, **kwargs):

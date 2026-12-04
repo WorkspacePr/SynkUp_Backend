@@ -20,14 +20,8 @@ def _safe_provider_payload(value):
 
 
 def subscription_is_read_only(subscription):
-    if not subscription:
-        return True
-    status = (subscription.status or '').lower()
-    if status == 'trial' and subscription.trial_ends_at and subscription.trial_ends_at <= timezone.now():
-        return True
-    if subscription.expires_at and subscription.expires_at <= timezone.now():
-        return True
-    return status in {'expired', 'cancelled'}
+    from api.services.plan_enforcement_service import _effective_subscription_status
+    return _effective_subscription_status(subscription) not in {'trial', 'active', 'grace'}
 
 
 def get_subscription_overview(organization):
@@ -54,6 +48,8 @@ def get_subscription_overview(organization):
         'billing_cycle': cycle,
         'renewal_or_expiry_date': renewal,
         'trial_ends_at': subscription.trial_ends_at,
+        'grace_ends_at': subscription.grace_ends_at,
+        'cancel_at_period_end': subscription.cancel_at_period_end,
         'amount': amount if plan else Decimal('0'),
         'currency': 'NGN',
         'usage': {

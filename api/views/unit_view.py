@@ -20,6 +20,7 @@ from api.models import (
     Unit,
 )
 from api.permissions import (
+    IsTenantSuperAdmin,
     TENANT_SUPER_ADMIN,
     TENANT_UNIT_ADMIN,
     user_has_organization_role,
@@ -106,7 +107,7 @@ def _empty_state(code, title, message):
     destroy=delete_unit_docs,
 )
 class UnitViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsTenantSuperAdmin]
     serializer_class = UnitCreateUpdateSerializer
 
     def initial(self, request, *args, **kwargs):
@@ -192,7 +193,7 @@ class UnitViewSet(viewsets.ModelViewSet):
         unit.plan_usage = build_plan_usage(unit.organization)
         return unit
 
-    def _sync_unit_admins(self, unit, user_ids, *, allow_empty=False, reason=None, move_memberships_to_unit=False):
+    def _sync_unit_admins(self, unit, user_ids, *, allow_empty=False, reason=None):
         organization = unit.organization
         deduped_user_ids = list(dict.fromkeys(user_ids))
         memberships = list(
@@ -210,14 +211,9 @@ class UnitViewSet(viewsets.ModelViewSet):
 
         invalid_memberships = [membership for membership in memberships if membership.unit_id != unit.unit_id]
         if invalid_memberships:
-            if move_memberships_to_unit:
-                for membership in invalid_memberships:
-                    membership.unit = unit
-                    membership.save(update_fields=["unit"])
-            else:
-                raise ValidationError({
-                    "assigned_admin_ids": [f"Assigned admins must belong to unit '{unit.name}'. Invalid users: {', '.join(membership.user.email for membership in invalid_memberships)}"]
-                })
+            raise ValidationError({
+                "assigned_admin_ids": [f"Assigned admins must already belong to unit '{unit.name}'. Invalid users: {', '.join(membership.user.email for membership in invalid_memberships)}"]
+            })
 
         current_assignments = {
             assignment.user_id: assignment
@@ -425,7 +421,6 @@ class UnitViewSet(viewsets.ModelViewSet):
             assigned_admin_ids,
             allow_empty=True,
             reason="Initial unit admin assignment during unit creation",
-            move_memberships_to_unit=True,
         )
         log_tenant_action(
             organization=organization,
@@ -729,7 +724,7 @@ class UnitViewSet(viewsets.ModelViewSet):
                 ],
             }
             eligible_roles = ["Unit Admin"] if membership.membership_status == "active" and membership.is_active else []
-            if target_unit is not None and membership.unit_id not in {None, target_unit.unit_id}:
+            if target_unit is not None and membership.unit_id != target_unit.unit_id:
                 eligible_roles = []
             results.append({
                 "user_id": membership.user_id,
@@ -776,7 +771,6 @@ class UnitViewSet(viewsets.ModelViewSet):
             target_user_ids,
             allow_empty=False,
             reason="Manual unit admin assignment",
-            move_memberships_to_unit=True,
         )
         return Response({"data": get_unit_admins(unit)})
 
@@ -822,7 +816,6 @@ class UnitViewSet(viewsets.ModelViewSet):
             current_user_ids,
             allow_empty=False,
             reason="Manual unit admin reassignment",
-            move_memberships_to_unit=True,
         )
         return Response({"data": get_unit_admins(unit)})
 
@@ -1113,7 +1106,6 @@ class UnitViewSet(viewsets.ModelViewSet):
             current_user_ids + serializer.validated_data["user_ids"],
             allow_empty=False,
             reason="Bulk admin assignment",
-            move_memberships_to_unit=True,
         )
         return Response({"data": get_unit_admins(unit)})
 

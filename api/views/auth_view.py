@@ -52,6 +52,7 @@ from api.services.auth_service import (
     request_tenant_password_reset,
     resend_tenant_password_reset,
     reset_password as reset_password_service,
+    reset_member_password,
     reset_tenant_password,
     resend_tenant_login_otp,
     start_tenant_login,
@@ -425,14 +426,14 @@ def reset_tenant_password_view(request):
     serializer = TenantPasswordResetConfirmSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
 
-    result, status_code = reset_tenant_password(
-        serializer.validated_data["uid"],
-        serializer.validated_data["token"],
-        serializer.validated_data["new_password"],
-        serializer.validated_data["organization_hint"]["subdomain"],
-        request,
-        admin_only=True,
-    )
+    data = serializer.validated_data
+    args = (data["uid"], data["token"], data["new_password"],
+            data["organization_hint"]["subdomain"], request)
+    # Django-signed member links include a colon separator.
+    if ":" in data["token"]:
+        result, status_code = reset_member_password(*args)
+    else:
+        result, status_code = reset_tenant_password(*args, admin_only=True)
     return Response(result, status=status_code)
 
 

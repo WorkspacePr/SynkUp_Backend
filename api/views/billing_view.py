@@ -13,7 +13,7 @@ from ..services.subscription_service import (
     delete_billing_record,
     process_billing_payment,
 )
-from ..permissions import user_can_manage_billing
+from ..permissions import IsTenantSuperAdmin, user_can_manage_billing
 from ..permissions import PLATFORM_BILLING_ROLES, TENANT_SUPER_ADMIN, user_has_organization_role, user_has_platform_role
 from ..services.audit_service import log_tenant_action
 from ..services.platform_audit_service import log_platform_action
@@ -31,7 +31,7 @@ from ..docs.subscription_docs import (
 class BillingViewSet(viewsets.ModelViewSet):
 
     serializer_class = BillingSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsTenantSuperAdmin]
     queryset = Billing.objects.all()
 
     def initial(self, request, *args, **kwargs):

@@ -45,6 +45,7 @@ class MemberAuthenticationTests(APITestCase):
         return OrganizationUsers.objects.create(
             organization=self.organization, user=user, membership_type=membership_type,
             membership_status="active", access_status="active", is_active=True,
+            is_primary_admin=membership_type == 'admin',
         )
 
     def _access_token(self, user, membership):

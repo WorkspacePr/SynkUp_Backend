@@ -133,6 +133,11 @@ class TenantLoginVerifyResponse(serializers.Serializer):
     redirect_target = serializers.CharField()
 
 
+class MemberIdentityResponse(TenantLoginVerifyResponse):
+    tokens = None
+    message = None
+
+
 class TenantLoginResendRequest(serializers.Serializer):
     challenge_id = serializers.CharField()
 

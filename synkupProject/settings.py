@@ -164,7 +164,11 @@ BILLING_PROVIDER = os.getenv("BILLING_PROVIDER", "mock")
 BILLING_WEBHOOK_SECRET = os.getenv(
     "BILLING_WEBHOOK_SECRET", "local-mock-webhook-secret" if DEBUG else ""
 )
-QR_SIGNING_KEY = os.getenv("QR_SIGNING_KEY", "")
+QR_SIGNING_KEY = os.getenv("QR_SIGNING_KEY", "").strip()
+# Keep local development usable without duplicating secrets. Production remains
+# fail-closed and must provide a dedicated, random QR_SIGNING_KEY.
+if not QR_SIGNING_KEY and DEBUG:
+    QR_SIGNING_KEY = SECRET_KEY
 QR_CLOCK_SKEW_SECONDS = int(os.getenv("QR_CLOCK_SKEW_SECONDS", "3"))
 
 # Default primary key field type
@@ -270,6 +274,7 @@ CORS_ALLOW_METHODS = [
 ]
 
 CORS_ALLOW_HEADERS = [
+    'idempotency-key',
     'accept',
     'accept-encoding',
     'authorization',
@@ -369,6 +374,15 @@ SPECTACULAR_SETTINGS = {
 }
 
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+PAYSTACK_SECRET_KEY = config('PAYSTACK_SECRET_KEY', default='')
+PAYSTACK_WEBHOOK_SECRET = config('PAYSTACK_WEBHOOK_SECRET', default='')
+SUBSCRIPTION_GRACE_DAYS = config('SUBSCRIPTION_GRACE_DAYS', default=3, cast=int)
+PAYSTACK_FRONTEND_ORIGIN = config('PAYSTACK_FRONTEND_ORIGIN', default=FRONTEND_URL)
+PAYSTACK_PLAN_CODES = {
+    tier: {cycle: config(f'PAYSTACK_{tier.upper()}_{cycle.upper()}_PLAN_CODE', default='')
+           for cycle in ('monthly', 'annual')}
+    for tier in ('basic', 'pro', 'enterprise')
+}
 FRONTEND_RESET_PASSWORD_PATH = os.getenv(
     "FRONTEND_RESET_PASSWORD_PATH",
     "/reset-password",

@@ -8,10 +8,12 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from api.models import AudienceMember, Invitations, OrganizationAudience, OrganizationUserRole, TenantAuditLog
-from api.permissions import TENANT_AUDIENCE_ADMIN, TENANT_SUPER_ADMIN, user_has_organization_role
+from api.permissions import CanAccessDashboard, IsTenantSuperOrUnitAdmin, TENANT_AUDIENCE_ADMIN, TENANT_SUPER_ADMIN, user_has_organization_role
 from api.services.audit_service import log_tenant_action
 from api.services.audience_management_service import (add_members, annotate_audiences, audience_status, require_manage_scope, set_audience_admins, visible_audiences)
 from api.services.plan_enforcement_service import enforce_plan_limit_or_raise
+from api.services.reference_data_service import get_reference_data, validate_reference_code
+from api.services.reference_data_service import get_reference_data, validate_reference_code
 from api.services.tenant_context_service import require_tenant_context
 from api.services.unit_management_service import apply_sorting, paginate_queryset
 from api.docs.audience_docs import (
@@ -23,10 +25,15 @@ SORT_FIELDS = {'name': 'name', 'identifier': 'identifier', 'createdAt': 'created
 
 
 class AudienceViewSet(viewsets.ViewSet):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsTenantSuperOrUnitAdmin]
     # Gives schema generation a stable baseline without affecting runtime scoping.
     serializer_class = AudienceListItemSerializer
     queryset = OrganizationAudience.objects.none()
+
+    def get_permissions(self):
+        if self.action in {'list', 'retrieve', 'overview'}:
+            return [IsAuthenticated(), CanAccessDashboard()]
+        return super().get_permissions()
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
@@ -41,11 +48,34 @@ class AudienceViewSet(viewsets.ViewSet):
     def _queryset(self):
         return annotate_audiences(visible_audiences(self.request.user, self._org()))
 
+    def _selected_unit_audiences(self):
+        queryset = self._queryset()
+        unit_id = self.request.query_params.get('unit_id')
+        if unit_id is None:
+            return queryset
+        try:
+            unit_id = int(unit_id)
+        except (ValueError, TypeError):
+            raise ValidationError({'unit_id': ['Enter a valid unit ID.']})
+        return queryset.filter(unit_id=unit_id)
+
     def _audience(self, pk):
-        item = self._queryset().filter(audience_id=pk).first()
+        item = self._selected_unit_audiences().filter(audience_id=pk).first()
         if not item:
             raise NotFound('Audience was not found in your allowed scope.')
         return item
+
+    @staticmethod
+    def _audience_type(value):
+        resolved = validate_reference_code(
+            'audience_type',
+            value,
+            return_normalized=True,
+            require_category=True,
+        )
+        if resolved is None:
+            raise ValidationError({'audience_type': ['Select a valid audience type.']})
+        return resolved
 
     @staticmethod
     def _user_summary(user, membership=None):
@@ -55,6 +85,9 @@ class AudienceViewSet(viewsets.ViewSet):
     def _payload(self, audience, detail=False):
         admins = OrganizationUserRole.objects.filter(organization=audience.organization, audience=audience, role__name=TENANT_AUDIENCE_ADMIN).select_related('user').order_by('user__first_name')
         admin_data = [self._user_summary(a.user) for a in admins]
+        from api.services.tenant_scope_service import resolve_tenant_scope
+        scope = resolve_tenant_scope(self.request)
+        manage = scope.is_super_admin or audience.unit_id in scope.unit_ids
         data = {'id': audience.audience_id, 'name': audience.name, 'identifier': audience.identifier,
                 'unit': {'id': audience.unit_id, 'name': audience.unit.name}, 'type': audience.audience_type,
                 'typeLabel': audience.get_audience_type_display(), 'status': audience_status(audience),
@@ -62,7 +95,7 @@ class AudienceViewSet(viewsets.ViewSet):
                 'memberCount': getattr(audience, 'member_count', None) if hasattr(audience, 'member_count') else AudienceMember.objects.filter(audience=audience, is_active=True).count(),
                 'pendingCount': getattr(audience, 'pending_count', None) if hasattr(audience, 'pending_count') else Invitations.objects.filter(invited_audience=audience, status='pending').count(),
                 'createdAt': audience.created_at, 'updatedAt': audience.updated_at,
-                'availableActions': {'view': True, 'edit': self._is_super() or not audience.is_archived, 'archive': (self._is_super() or True) and not audience.is_archived, 'reactivate': audience.is_archived}}
+                'availableActions': {'view': True, 'edit': manage and not audience.is_archived, 'archive': manage and not audience.is_archived, 'reactivate': manage and audience.is_archived}}
         if detail:
             data.update({'description': audience.description, 'expectedMemberCount': audience.expected_member_count, 'metadata': audience.metadata,
                          'activity': list(TenantAuditLog.objects.filter(organization=audience.organization, audience=audience).order_by('-created_at').values('action', 'result', 'created_at')[:20])})
@@ -70,7 +103,7 @@ class AudienceViewSet(viewsets.ViewSet):
 
     @list_audiences_docs
     def list(self, request):
-        qs = self._queryset()
+        qs = self._selected_unit_audiences()
         q = (request.query_params.get('q') or request.query_params.get('search') or '').strip()
         if q:
             qs = qs.filter(Q(name__icontains=q) | Q(identifier__icontains=q) | Q(role_assignments__user__email__icontains=q) | Q(role_assignments__user__first_name__icontains=q)).distinct()
@@ -79,18 +112,17 @@ class AudienceViewSet(viewsets.ViewSet):
         if request.query_params.get('status'):
             wanted = request.query_params['status']
             qs = qs.filter(is_archived=True) if wanted == 'archived' else qs.filter(is_archived=False, is_active=(wanted == 'active'))
-        if self._is_super() and request.query_params.get('unit_id'):
-            qs = qs.filter(unit_id=request.query_params['unit_id'])
         if self._is_super() and request.query_params.get('admin_id'):
             qs = qs.filter(role_assignments__role__name=TENANT_AUDIENCE_ADMIN, role_assignments__user_id=request.query_params['admin_id'])
         qs = apply_sorting(qs, request, SORT_FIELDS, default='name')
         page, pagination = paginate_queryset(request, qs)
-        return Response({'data': [self._payload(row) for row in page], 'meta': {'pagination': pagination, 'filters': {'types': [{'value': x[0], 'label': x[1]} for x in OrganizationAudience.AUDIENCE_TYPES], 'statuses': ['active', 'inactive', 'archived']}}})
+        audience_types = get_reference_data(['audience_type']).get('audience_type', [])
+        return Response({'data': [self._payload(row) for row in page], 'meta': {'pagination': pagination, 'filters': {'types': [{'value': item['code'], 'label': item['label']} for item in audience_types], 'statuses': ['active', 'inactive', 'archived']}}})
 
     @action(detail=False, methods=['get'])
     @overview_audiences_docs
     def overview(self, request):
-        qs = visible_audiences(request.user, self._org())
+        qs = self._selected_unit_audiences()
         ids = qs.values_list('audience_id', flat=True)
         return Response({'data': {'totalAudiences': qs.count(), 'totalMembers': AudienceMember.objects.filter(audience_id__in=ids, is_active=True).count(), 'distinctAudienceAdmins': OrganizationUserRole.objects.filter(organization=self._org(), audience_id__in=ids, role__name=TENANT_AUDIENCE_ADMIN).values('user_id').distinct().count(), 'pendingInvitations': Invitations.objects.filter(organization=self._org(), invited_audience_id__in=ids, status='pending').count()}})
 
@@ -101,22 +133,26 @@ class AudienceViewSet(viewsets.ViewSet):
     @transaction.atomic
     @create_audience_docs
     def create(self, request):
+        unit_id = request.data.get('unit_id') or request.data.get('unit')
         if not self._is_super():
-            unit_id = request.data.get('unit_id')
             # Unit is derived from the actor's assignment; a requested foreign unit is rejected.
             allowed = OrganizationUserRole.objects.filter(
                 organization=self._org(), user=request.user, role__name='Unit Admin', unit__isnull=False,
             ).values_list('unit_id', flat=True)
-            if not unit_id or int(unit_id) not in set(allowed):
+            try:
+                unit_is_allowed = int(unit_id) in set(allowed)
+            except (TypeError, ValueError):
+                unit_is_allowed = False
+            if not unit_is_allowed:
                 raise PermissionDenied('Unit Admin may create audiences only in their assigned unit.')
-        else:
-            unit_id = request.data.get('unit_id')
         from api.models import Unit
         unit = Unit.objects.filter(organization=self._org(), unit_id=unit_id).first()
         if not unit: raise ValidationError({'unit_id': ['Select a valid unit in this organization.']})
         if not (request.data.get('name') or '').strip(): raise ValidationError({'name': ['Audience name is required.']})
         enforce_plan_limit_or_raise(self._org(), 'create_audience', user=request.user, request=request, metadata={'unit_id': unit_id})
-        audience = OrganizationAudience.objects.create(organization=self._org(), unit=unit, name=request.data['name'], identifier=request.data.get('identifier') or None, audience_type=request.data.get('type') or request.data.get('audience_type') or 'team', description=request.data.get('description') or '')
+        audience_type = self._audience_type(request.data.get('type') or request.data.get('audience_type') or 'team')
+        expected_member_count = request.data.get('expected_member_count', request.data.get('expected_members'))
+        audience = OrganizationAudience.objects.create(organization=self._org(), unit=unit, name=request.data['name'], identifier=request.data.get('identifier') or None, audience_type=audience_type, description=request.data.get('description') or '', expected_member_count=expected_member_count)
         ids = request.data.get('assigned_admin_ids') or []
         if ids: set_audience_admins(audience=audience, actor=request.user, user_ids=ids)
         log_tenant_action(organization=self._org(), actor_user=request.user, action='Created audience', action_category='audience', target_entity_type='organization_audience', target_entity_id=audience.audience_id, target_display=audience.name, unit=unit, audience=audience, request=request)
@@ -127,9 +163,10 @@ class AudienceViewSet(viewsets.ViewSet):
     def partial_update(self, request, pk=None):
         audience = self._audience(pk); require_manage_scope(request.user, audience)
         if audience.is_archived and request.data.get('status') != 'active': raise ValidationError({'status': ['Archived audiences only accept reactivation.']})
-        for source, target in [('name','name'), ('identifier','identifier'), ('description','description')]:
+        for source, target in [('name','name'), ('identifier','identifier'), ('description','description'), ('expected_member_count','expected_member_count'), ('expected_members','expected_member_count')]:
             if source in request.data: setattr(audience, target, request.data[source])
-        if 'type' in request.data or 'audience_type' in request.data: audience.audience_type = request.data.get('type') or request.data.get('audience_type')
+        if 'type' in request.data or 'audience_type' in request.data:
+            audience.audience_type = self._audience_type(request.data.get('type') or request.data.get('audience_type'))
         if 'status' in request.data:
             s=request.data['status']
             if s not in {'active','inactive','archived'}: raise ValidationError({'status': ['Invalid audience status.']})

@@ -32,7 +32,7 @@ from api.services.auth_service import (
     change_authenticated_user_password,
     get_tenant_login_context,
     request_tenant_password_reset,
-    reset_tenant_password,
+    reset_member_password,
     start_member_mobile_login,
 )
 from api.views.auth_view import RememberMeTokenRefreshSerializer
@@ -49,6 +49,13 @@ class MemberTokenRefreshSerializer(RememberMeTokenRefreshSerializer):
         if not user or not organization_id or not get_active_membership(user, organization=organization_id):
             from rest_framework.exceptions import AuthenticationFailed
             raise AuthenticationFailed("This refresh token is not authorized for mobile authentication.")
+        from rest_framework_simplejwt.utils import get_md5_hash_password
+        from rest_framework.exceptions import AuthenticationFailed
+        membership = get_active_membership(user, organization=organization_id)
+        if not user.is_active or membership.organization.status not in {'active', 'trial'}:
+            raise AuthenticationFailed('This refresh token is no longer authorized.')
+        if refresh.get('member_password_hash') and refresh['member_password_hash'] != get_md5_hash_password(user.password):
+            raise AuthenticationFailed('This refresh token is no longer valid.')
         password_changed_at = getattr(user, "password_changed_at", None)
         if password_changed_at and refresh.get("iat", 0) < int(password_changed_at.timestamp()):
             from rest_framework.exceptions import AuthenticationFailed
@@ -59,17 +66,39 @@ class MemberTokenRefreshSerializer(RememberMeTokenRefreshSerializer):
 @member_token_refresh_docs
 class MemberTokenRefreshView(TokenRefreshView):
     serializer_class = MemberTokenRefreshSerializer
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'tenant_login'
 
 
 @member_register_docs
 class MemberRegistrationView(UserAccountSetupView):
     """Delegates member registration to the existing invitation setup flow."""
 
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'tenant_login'
+    http_method_names = ['post', 'options']
+
+    def get(self, request):
+        from rest_framework.exceptions import MethodNotAllowed
+        raise MethodNotAllowed('GET')
+
     def post(self, request):
+        from django.db import transaction
+        from rest_framework.exceptions import ValidationError, PermissionDenied
+        from api.models import Invitations
         token = request.data.get("token")
-        if not token:
+        if not isinstance(token, str) or not token or len(token) > 255:
             return Response({"token": ["An invitation token is required."]}, status=400)
-        return super().post(request, token)
+        with transaction.atomic():
+            invitation = Invitations.objects.select_for_update().filter(token=token, purpose=Invitations.PURPOSE_USER_ACCESS).first()
+            if invitation:
+                if invitation.status == Invitations.STATUS_ACCEPTED:
+                    raise ValidationError({'code': 'invitation_used', 'message': 'This invitation has already been used.'})
+                if not invitation.provisioned_membership_id or not invitation.invited_role_id:
+                    raise ValidationError({'token': 'This invitation is not available for mobile account setup.'})
+                if invitation.organization.status not in {'active', 'trial'} or invitation.provisioned_membership.membership_status in {'suspended', 'removed'}:
+                    raise PermissionDenied('This invitation is no longer available.')
+            return super().post(request, token)
 
 
 @member_login_docs
@@ -88,6 +117,7 @@ def member_login(request):
 
 
 member_login.throttle_scope = "tenant_login"
+member_login.cls.throttle_scope = "tenant_login"
 
 
 @member_logout_docs
@@ -95,10 +125,20 @@ member_login.throttle_scope = "tenant_login"
 @permission_classes([IsActiveMobileTenantUser])
 def member_logout(request):
     # Import locally to keep this module dependent on the shared logout service only.
-    from api.services.auth_service import logout_user_session_with_refresh
-    return Response(logout_user_session_with_refresh(
-        request.user, request, refresh_token=request.data.get("refresh")
-    ))
+    from api.services.auth_service import logout_user_session
+    from rest_framework.exceptions import ValidationError
+    from rest_framework_simplejwt.exceptions import TokenError
+    raw = request.data.get('refresh')
+    if not isinstance(raw, str) or not raw:
+        raise ValidationError({'refresh': 'The current refresh token is required.'})
+    try:
+        token = RefreshToken(raw)
+        if str(token.get('user_id')) != str(request.user.pk) or str(token.get('organization_id')) != str(request.member_membership.organization_id):
+            raise ValidationError({'refresh': 'Refresh token does not match this authenticated context.'})
+        token.blacklist()
+    except TokenError:
+        raise ValidationError({'refresh': 'Invalid or revoked refresh token.'})
+    return Response(logout_user_session(request.user, request))
 
 
 @member_me_docs
@@ -137,11 +177,12 @@ def member_forgot_password(request):
     serializer.is_valid(raise_exception=True)
     return Response(request_tenant_password_reset(
         serializer.validated_data["email"],
-        serializer.validated_data["organization_hint"]["subdomain"], request,
+        serializer.validated_data["organization_hint"]["subdomain"], request, bind_organization=True,
     ))
 
 
 member_forgot_password.throttle_scope = "tenant_password_reset_request"
+member_forgot_password.cls.throttle_scope = "tenant_password_reset_request"
 
 
 @member_password_reset_confirm_docs
@@ -151,7 +192,7 @@ member_forgot_password.throttle_scope = "tenant_password_reset_request"
 def member_reset_password(request):
     serializer = TenantPasswordResetConfirmSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    result, status_code = reset_tenant_password(
+    result, status_code = reset_member_password(
         serializer.validated_data["uid"], serializer.validated_data["token"],
         serializer.validated_data["new_password"],
         serializer.validated_data["organization_hint"]["subdomain"], request,
@@ -160,3 +201,4 @@ def member_reset_password(request):
 
 
 member_reset_password.throttle_scope = "tenant_password_reset_confirm"
+member_reset_password.cls.throttle_scope = "tenant_password_reset_confirm"

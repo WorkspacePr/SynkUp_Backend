@@ -460,18 +460,82 @@ class IsActiveOrganizationMember(permissions.BasePermission):
             return ensure_active_membership(request.user, obj.organization_id)
         return False
 
+class IsActiveTenantMember(BasePermission):
+    def has_permission(self, request, view):
+        from api.services.tenant_context_service import require_tenant_context
+        from api.services.tenant_scope_service import resolve_tenant_scope
+        require_tenant_context(request)
+        resolve_tenant_scope(request)
+        return True
+
+class _TenantRolesPermission(IsActiveTenantMember):
+    allowed_roles = frozenset()
+    def has_permission(self, request, view):
+        super().has_permission(request, view)
+        from api.services.tenant_scope_service import resolve_tenant_scope
+        return bool(resolve_tenant_scope(request).roles & self.allowed_roles)
+    def has_object_permission(self, request, view, obj):
+        from api.services.tenant_scope_service import object_is_in_scope, resolve_tenant_scope
+        return object_is_in_scope(resolve_tenant_scope(request), obj)
+
+class IsTenantSuperAdmin(_TenantRolesPermission):
+    allowed_roles = frozenset({TENANT_SUPER_ADMIN})
+
+class IsTenantSuperOrUnitAdmin(_TenantRolesPermission):
+    allowed_roles = frozenset({TENANT_SUPER_ADMIN, TENANT_UNIT_ADMIN})
+
+class CanAccessDashboard(_TenantRolesPermission):
+    allowed_roles = frozenset({TENANT_SUPER_ADMIN, TENANT_UNIT_ADMIN, TENANT_AUDIENCE_ADMIN})
+
+class CanReadScopedUsers(CanAccessDashboard):
+    def has_permission(self, request, view):
+        from api.services.tenant_scope_service import resolve_tenant_scope
+        if not super().has_permission(request, view):
+            return False
+        scope = resolve_tenant_scope(request)
+        return bool(scope.is_super_admin or scope.unit_ids or scope.audience_ids)
+
+    def has_object_permission(self, request, view, obj):
+        return view.get_queryset().filter(pk=obj.pk).exists()
+
+
+class CanAccessSession(CanAccessDashboard): pass
+class CanAccessAttendance(CanAccessDashboard): pass
+class CanAccessReport(CanAccessDashboard): pass
+
+class HasUnitScope(BasePermission):
+    def has_object_permission(self, request, view, obj):
+        from api.services.tenant_scope_service import resolve_tenant_scope, unit_is_in_scope
+        unit = obj if isinstance(obj, Unit) else getattr(obj, "unit", None)
+        return unit_is_in_scope(resolve_tenant_scope(request), unit)
+
+class HasAudienceScope(BasePermission):
+    def has_object_permission(self, request, view, obj):
+        from api.services.tenant_scope_service import audience_is_in_scope, resolve_tenant_scope
+        audience = obj if isinstance(obj, OrganizationAudience) else getattr(obj, "audience", None)
+        return audience_is_in_scope(resolve_tenant_scope(request), audience)
+
 
 class IsActiveMobileTenantUser(BasePermission):
     """Requires an active tenant-scoped token for the mobile app surface."""
 
     def has_permission(self, request, view):
+        from rest_framework.exceptions import AuthenticationFailed, PermissionDenied, NotAuthenticated
+        from rest_framework_simplejwt.utils import get_md5_hash_password
+        if not request.user or not request.user.is_authenticated:
+            raise NotAuthenticated()
         token = getattr(request, "auth", None)
         organization_id = token.get("organization_id") if token else None
         if not organization_id:
-            return False
+            raise PermissionDenied('An organisation-bound token is required.')
         membership = get_active_membership(request.user, organization=organization_id)
         if not membership:
-            return False
+            raise PermissionDenied('Active membership is required.')
+        if membership.organization.status not in {'active', 'trial'}:
+            raise PermissionDenied('Organisation access is restricted.')
+        changed = request.user.password_changed_at
+        if (token.get('member_password_hash') and token['member_password_hash'] != get_md5_hash_password(request.user.password)) or (changed and token.get('iat', 0) < int(changed.timestamp())):
+            raise AuthenticationFailed('This token is no longer valid.', code='token_revoked')
         request.member_membership = membership
         return True
 

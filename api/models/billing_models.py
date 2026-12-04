@@ -236,3 +236,42 @@ class BillingWebhookEvent(models.Model):
     class Meta:
         db_table = 'billing_webhook_events'
         constraints = [models.UniqueConstraint(fields=['provider', 'provider_event_id'], name='uniq_billing_provider_event')]
+
+
+class PaystackCheckout(models.Model):
+    reference = models.CharField(max_length=100, primary_key=True)
+    organization = models.ForeignKey('Organizations', on_delete=models.CASCADE)
+    actor = models.ForeignKey('Users', on_delete=models.PROTECT)
+    plan = models.ForeignKey('Plan', on_delete=models.PROTECT)
+    billing_cycle = models.CharField(max_length=20)
+    payer_email = models.EmailField()
+    amount_kobo = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default='NGN')
+    provider_plan_code = models.CharField(max_length=100)
+    status = models.CharField(max_length=20, default='pending')
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'paystack_checkouts'
+        indexes = [models.Index(fields=['organization', 'status'])]
+
+
+class PaymentMethodSetupAttempt(models.Model):
+    setup_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey('Organizations', on_delete=models.CASCADE)
+    subscription = models.ForeignKey('OrganizationSubscription', on_delete=models.CASCADE)
+    actor = models.ForeignKey('Users', on_delete=models.PROTECT)
+    provider_subscription_code = models.CharField(max_length=100)
+    provider_customer_code = models.CharField(max_length=100)
+    previous_authorization_ref = models.CharField(max_length=255)
+    return_url = models.URLField(max_length=1000)
+    status = models.CharField(max_length=20, default='pending')
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'payment_method_setup_attempts'
+        indexes = [models.Index(fields=['organization', 'status'])]
