@@ -1273,6 +1273,20 @@ def reset_password(uidb64, token, new_password, request):
     return {"message": "Password reset successful"}, 200
 
 
+def reset_member_password(uidb64, token, new_password, subdomain, request):
+    try:
+        wrapped = signing.loads(token, salt='member-password-reset', max_age=900)
+        if wrapped['subdomain'] != subdomain or wrapped['uid'] != uidb64:
+            raise signing.BadSignature
+        reset_token = wrapped['token']
+    except (signing.BadSignature, KeyError, TypeError):
+        return {"error": "Invalid or expired tenant reset link"}, 400
+
+    if not Organizations.objects.filter(subdomain=subdomain, status__in=['active', 'trial']).exists():
+        return {"detail": "Organisation access is restricted."}, 403
+    return reset_tenant_password(uidb64, reset_token, new_password, subdomain, request)
+
+
 @transaction.atomic
 def reset_tenant_password(uidb64, token, new_password, subdomain, request,
                           *, admin_only=False):

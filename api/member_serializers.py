@@ -47,6 +47,7 @@ class MemberSessionSerializer(serializers.Serializer):
     manager = serializers.CharField()
     startsAt = serializers.DateTimeField()
     endsAt = serializers.DateTimeField()
+    display_status = serializers.CharField(read_only=True)
     state = serializers.ChoiceField(choices=['upcoming', 'active', 'ended', 'cancelled'])
     canMarkAttendance = serializers.BooleanField()
     attendanceRecordId = serializers.CharField(allow_null=True)

@@ -756,6 +756,10 @@ class OrganizationSubscription(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='trial')
     billing_cycle = models.CharField(max_length=20, choices=BILLING_CYCLE_CHOICES, default='monthly')
     current_period_ends_at = models.DateTimeField(null=True, blank=True)
+    grace_ends_at = models.DateTimeField(null=True, blank=True)
+    provider_subscription_code = models.CharField(max_length=100, null=True, blank=True, unique=True)
+    provider_customer_code = models.CharField(max_length=100, null=True, blank=True)
+    cancel_at_period_end = models.BooleanField(default=False)
     expires_at = models.DateTimeField(null=True, blank=True)
     pending_plan = models.ForeignKey(
         'Plan', on_delete=models.SET_NULL, null=True, blank=True,

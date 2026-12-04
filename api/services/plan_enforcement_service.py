@@ -60,10 +60,23 @@ def _effective_subscription_status(subscription):
     if status == "expired":
         return "subscription_expired"
 
+    if status == "cancelled" and subscription.current_period_ends_at and subscription.current_period_ends_at > timezone.now():
+        return "active"
+
+    if status == "past_due":
+        if subscription.grace_ends_at and subscription.grace_ends_at > timezone.now():
+            return "grace"
+        return "subscription_expired"
+
     if status == "trial" and subscription.trial_ends_at and subscription.trial_ends_at < timezone.now():
         return "trial_expired"
 
     if subscription.expires_at and subscription.expires_at < timezone.now():
+        if subscription.grace_ends_at and subscription.grace_ends_at > timezone.now() and not subscription.cancel_at_period_end:
+            return "grace"
+        return "subscription_expired"
+
+    if subscription.cancel_at_period_end and subscription.current_period_ends_at and subscription.current_period_ends_at <= timezone.now():
         return "subscription_expired"
 
     return status
@@ -82,6 +95,7 @@ def _build_error(
 ):
     payload = {
         "code": code,
+        "subscription_url": "/dashboard/subscription",
         "message": message,
         "reason": reason,
         "current_usage": current_usage,
@@ -199,7 +213,7 @@ def check_subscription_can_write(organization, action=None):
         return True, None
 
     upgrade = get_upgrade_context(organization, "subscription_status")
-    code = f"SUBSCRIPTION_{effective_status.upper()}".replace("-", "_")
+    code = effective_status if effective_status in {'trial_expired', 'subscription_expired'} else 'subscription_expired'
     return False, _build_error(
         code=code,
         message=f"Your subscription status '{effective_status}' does not allow this write action.",
@@ -226,7 +240,7 @@ def check_user_limit(organization, additional_count=1):
 
     upgrade = get_upgrade_context(organization, "user_limit")
     return False, _build_error(
-        code="PLAN_USER_LIMIT_REACHED",
+        code="plan_limit_reached",
         message=f"Your current plan allows up to {limit} active users.",
         reason="user_limit",
         current_usage=usage["active_users"],
@@ -247,7 +261,7 @@ def check_unit_limit(organization, additional_count=1):
 
     upgrade = get_upgrade_context(organization, "unit_limit")
     return False, _build_error(
-        code="PLAN_UNIT_LIMIT_REACHED",
+        code="plan_limit_reached",
         message=f"Your current plan allows up to {limit} active units.",
         reason="unit_limit",
         current_usage=usage["active_units"],
@@ -302,7 +316,7 @@ def _check_module_prerequisites(organization, module_code_or_name):
     if not in_plan:
         upgrade = get_upgrade_context(organization, "plan_module_missing")
         return module, _build_error(
-            code="PLAN_MODULE_NOT_INCLUDED",
+            code="feature_not_in_plan",
             message=f"The {module.module_name} module is not included in your current plan.",
             reason="plan_module_missing",
             upgrade_required=True,
@@ -369,7 +383,7 @@ def enforce_plan_limit_or_raise(organization, action, user=None, request=None, m
         if limit and projected_usage > limit:
             upgrade = get_upgrade_context(organization, "user_limit")
             error = _build_error(
-                code="PLAN_USER_LIMIT_REACHED",
+                code="plan_limit_reached",
                 message=f"Your current plan allows up to {limit} active users.",
                 reason="user_limit",
                 current_usage=usage["active_users"] + usage["pending_invites"],

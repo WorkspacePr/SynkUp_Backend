@@ -24,19 +24,25 @@ def _key():
     return key
 
 
+@transaction.atomic
 def issue_qr(session):
+    session = AttendanceSession.objects.select_for_update().get(pk=session.pk)
     require_subscription_write(session.organization, 'QR generation')
     if session.status != session.LIVE: raise SessionAPIError('SESSION_NOT_LIVE', 'QR is available only for a live session.', 409)
     now = timezone.now(); skew = getattr(settings, 'QR_CLOCK_SKEW_SECONDS', 3)
-    current = session.qr_tokens.filter(expires_at__gt=now + timedelta(seconds=skew)).order_by('-generation').first()
+    if not session.scheduled_start_at <= now < session.scheduled_end_at:
+        raise SessionAPIError("OUTSIDE_SESSION_WINDOW", "QR is available only during the session window.", 409)
+    current = session.qr_tokens.order_by('-generation').first()
+    if current and current.expires_at != session.scheduled_end_at and current.expires_at <= now + timedelta(seconds=skew):
+        current = None
     if not current:
-        with transaction.atomic():
-            locked = AttendanceSession.objects.select_for_update().get(pk=session.pk)
-            current = locked.qr_tokens.filter(expires_at__gt=now + timedelta(seconds=skew)).order_by('-generation').first()
-            if not current:
-                generation = (locked.qr_tokens.order_by('-generation').values_list('generation', flat=True).first() or 0) + 1
-                current = AttendanceQRToken.objects.create(organization=locked.organization, unit=locked.unit, audience=locked.audience, session=locked, generation=generation, issued_at=now, expires_at=now + timedelta(seconds=locked.qr_refresh_interval_seconds))
-                emit(locked, 'qr.rotated', {'generation': generation, 'expires_at': current.expires_at.isoformat()})
+        generation = (session.qr_tokens.order_by('-generation').values_list('generation', flat=True).first() or 0) + 1
+        current = AttendanceQRToken.objects.create(
+            organization=session.organization, unit=session.unit, audience=session.audience,
+            session=session, generation=generation, issued_at=now,
+            expires_at=min(session.scheduled_end_at, now + timedelta(seconds=session.qr_refresh_interval_seconds)),
+        )
+        emit(session, 'qr.rotated', {'generation': generation, 'expires_at': current.expires_at.isoformat()})
     payload = {'jti': str(current.token_id), 'typ': TOKEN_TYPE, 'iss': ISSUER, 'aud': AUDIENCE, 'iat': int(current.issued_at.timestamp()), 'exp': int(current.expires_at.timestamp()), 'tenant_id': str(session.organization_id), 'unit_id': str(session.unit_id), 'audience_id': str(session.audience_id), 'session_id': str(session.session_id), 'generation': current.generation}
     token = jwt.encode(payload, _key(), algorithm='HS256', headers={'typ':'JWT'})
     return {
@@ -98,7 +104,7 @@ def check_in(request, token):
     if not session.audience.is_active or session.audience.is_archived:
         raise SessionAPIError('USER_NOT_ELIGIBLE', 'This audience is no longer accepting attendance.', 403)
     now = timezone.now()
-    if now < session.scheduled_start_at or now > session.scheduled_end_at: raise SessionAPIError('OUTSIDE_ATTENDANCE_WINDOW', 'Attendance is outside the allowed window.', 409)
+    if now < session.scheduled_start_at or now >= session.scheduled_end_at: raise SessionAPIError('OUTSIDE_ATTENDANCE_WINDOW', 'Attendance is outside the allowed window.', 409)
     status = AttendanceRecord.PRESENT if now <= session.scheduled_start_at + timedelta(minutes=session.late_allowance_minutes) else AttendanceRecord.LATE
     if AttendanceRecord.objects.filter(session=session, user=request.user).exists():
         raise SessionAPIError('ATTENDANCE_ALREADY_RECORDED', 'Attendance was already recorded.', 409)

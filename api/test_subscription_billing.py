@@ -76,6 +76,7 @@ class SubscriptionBillingAPITests(APITestCase):
         self.assertEqual(response.data['results'][0]['number'], 'ONE')
         self.assertEqual(self.client.get(f'/api/subscription/invoices/{foreign.invoice_id}/download/').status_code, 404)
 
+    @override_settings(PAYSTACK_SECRET_KEY='')
     def test_plan_cycle_and_payment_setup_actions_are_scheduled_and_audited(self):
         self.assertEqual(self.client.post('/api/subscription/plan-change/', {'plan': 'pro'}, format='json').status_code, 202)
         self.assertEqual(self.client.post('/api/subscription/billing-cycle/', {'billing_cycle': 'annual'}, format='json').status_code, 202)
@@ -89,11 +90,11 @@ class SubscriptionBillingAPITests(APITestCase):
     def test_existing_user_and_unit_plan_limits(self):
         allowed, user_error = check_user_limit(self.org)
         self.assertFalse(allowed)
-        self.assertEqual(user_error['code'], 'PLAN_USER_LIMIT_REACHED')
+        self.assertEqual(user_error['code'], 'plan_limit_reached')
         Unit.objects.create(organization=self.org, name='Only Unit')
         allowed, unit_error = check_unit_limit(self.org)
         self.assertFalse(allowed)
-        self.assertEqual(unit_error['code'], 'PLAN_UNIT_LIMIT_REACHED')
+        self.assertEqual(unit_error['code'], 'plan_limit_reached')
 
     def test_expired_subscription_preserves_reads_and_blocks_writes(self):
         self.subscription.status = 'expired'
@@ -103,7 +104,7 @@ class SubscriptionBillingAPITests(APITestCase):
         self.assertTrue(overview.data['read_only'])
         blocked = self.client.post('/api/units/', {'name': 'Blocked'}, format='json')
         self.assertEqual(blocked.status_code, 403)
-        self.assertEqual(blocked.json()['code'], 'SUBSCRIPTION_SUBSCRIPTION_EXPIRED')
+        self.assertEqual(blocked.json()['code'], 'subscription_expired')
 
     def test_webhook_signature_idempotency_and_safe_payment_metadata(self):
         payload = {'id': 'evt_1', 'type': 'payment_method.updated', 'data': {'organization_id': self.org.pk, 'customer_ref': 'cus_1', 'payment_method': {'ref': 'pm_1', 'brand': 'visa', 'last4': '4242', 'expiry_month': 12, 'expiry_year': 2030, 'card_number': '4242424242424242', 'cvc': '123'}}}

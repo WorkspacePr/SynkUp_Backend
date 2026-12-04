@@ -30,7 +30,8 @@ class SessionListItemSerializer(serializers.Serializer):
     late_allowance_minutes = serializers.IntegerField()
     eligibility_rule = serializers.JSONField()
     qr_refresh_interval_seconds = serializers.IntegerField()
-    status = serializers.ChoiceField(choices=("active", "completed", "locked", "archived", "draft", "scheduled", "cancelled"))
+    status = serializers.ChoiceField(choices=("active", "completed", "locked", "archived", "draft", "scheduled", "cancelled", "expired"))
+    display_status = serializers.CharField(help_text="Scheduled sessions become ready_to_start during their window. At the cutoff a live session is completed and an unstarted session is expired.")
     is_archived = serializers.BooleanField()
     locked_at = serializers.DateTimeField(allow_null=True)
     version = serializers.IntegerField()
@@ -161,7 +162,7 @@ list_sessions_docs = extend_schema(
         OpenApiParameter("audience", str, description="Audience ID or partial audience name."),
         OpenApiParameter("unit_id", int, description="Exact unit ID filter."),
         OpenApiParameter("audience_id", int, description="Exact audience ID filter."),
-        OpenApiParameter("status", str, enum=("active", "completed", "locked", "archived", "draft", "scheduled", "cancelled")),
+        OpenApiParameter("status", str, enum=("active", "completed", "locked", "archived", "draft", "scheduled", "cancelled", "expired")),
         OpenApiParameter("flag_state", str, enum=("all", "flagged", "clear"), default="all"),
         OpenApiParameter("date_from", str, description="Inclusive scheduled-date lower bound (YYYY-MM-DD)."),
         OpenApiParameter("date_to", str, description="Inclusive scheduled-date upper bound (YYYY-MM-DD)."),

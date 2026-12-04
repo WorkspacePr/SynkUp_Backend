@@ -50,7 +50,12 @@ member_dashboard_docs = extend_schema(summary='Get personal attendance dashboard
         'recently_ended_session': MemberSessionSerializer(allow_null=True), 'latest_record': MemberRecordSerializer(allow_null=True)}))
 
 member_organisation_docs = extend_schema(summary='Get own organisation details', tags=['Member organisation'], responses=inline_serializer('MemberOrganisation', fields={
-        k: serializers.CharField(allow_null=k in {'logo', 'supportEmail'}) for k in ('id', 'name', 'subdomain', 'code', 'logo', 'supportEmail', 'timezone')}))
+        **{k: serializers.CharField(allow_null=k in {'logo', 'supportEmail'}) for k in ('id', 'name', 'subdomain', 'code', 'logo', 'supportEmail', 'timezone')},
+        'unit': inline_serializer('MemberOrganisationUnit', fields={'id': serializers.CharField(), 'name': serializers.CharField()}, allow_null=True),
+        'audiences': inline_serializer('MemberOrganisationAudience', fields={
+            'id': serializers.CharField(), 'name': serializers.CharField(),
+            'unitId': serializers.CharField(), 'unitName': serializers.CharField()}, many=True)}),
+        description='Unit and active audience assignments for the authenticated member in this organisation. Unit is null when unassigned; audiences is an empty list when unassigned.')
 
 member_preferences_get_docs = extend_schema(summary='Get personal notification preferences', tags=['Member preferences'], responses=MemberPreferenceSerializer)
 

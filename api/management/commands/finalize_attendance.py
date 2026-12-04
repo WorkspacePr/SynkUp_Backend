@@ -10,6 +10,8 @@ class Command(BaseCommand):
 
     def handle(self, **options):
         now = timezone.now()
+        from api.services.session_service import close_elapsed_sessions
+        close_elapsed_sessions(AttendanceSession.objects.all(), now)
         ids = AttendanceSession.objects.filter(attendance_finalized_at__isnull=True,
             status__in=['LIVE', 'COMPLETED', 'LOCKED', 'ARCHIVED']).filter(
             Q(scheduled_end_at__lte=now) | Q(actual_ended_at__isnull=False) |

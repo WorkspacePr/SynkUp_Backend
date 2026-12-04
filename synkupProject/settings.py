@@ -374,6 +374,15 @@ SPECTACULAR_SETTINGS = {
 }
 
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+PAYSTACK_SECRET_KEY = config('PAYSTACK_SECRET_KEY', default='')
+PAYSTACK_WEBHOOK_SECRET = config('PAYSTACK_WEBHOOK_SECRET', default='')
+SUBSCRIPTION_GRACE_DAYS = config('SUBSCRIPTION_GRACE_DAYS', default=3, cast=int)
+PAYSTACK_FRONTEND_ORIGIN = config('PAYSTACK_FRONTEND_ORIGIN', default=FRONTEND_URL)
+PAYSTACK_PLAN_CODES = {
+    tier: {cycle: config(f'PAYSTACK_{tier.upper()}_{cycle.upper()}_PLAN_CODE', default='')
+           for cycle in ('monthly', 'annual')}
+    for tier in ('basic', 'pro', 'enterprise')
+}
 FRONTEND_RESET_PASSWORD_PATH = os.getenv(
     "FRONTEND_RESET_PASSWORD_PATH",
     "/reset-password",

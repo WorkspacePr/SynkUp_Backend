@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from api.models import AudienceMember, Invitations, OrganizationAudience, OrganizationUserRole, TenantAuditLog
-from api.permissions import IsTenantSuperOrUnitAdmin, TENANT_AUDIENCE_ADMIN, TENANT_SUPER_ADMIN, user_has_organization_role
+from api.permissions import CanAccessDashboard, IsTenantSuperOrUnitAdmin, TENANT_AUDIENCE_ADMIN, TENANT_SUPER_ADMIN, user_has_organization_role
 from api.services.audit_service import log_tenant_action
 from api.services.audience_management_service import (add_members, annotate_audiences, audience_status, require_manage_scope, set_audience_admins, visible_audiences)
 from api.services.plan_enforcement_service import enforce_plan_limit_or_raise
@@ -29,6 +29,11 @@ class AudienceViewSet(viewsets.ViewSet):
     serializer_class = AudienceListItemSerializer
     queryset = OrganizationAudience.objects.none()
 
+    def get_permissions(self):
+        if self.action in {'list', 'retrieve', 'overview'}:
+            return [IsAuthenticated(), CanAccessDashboard()]
+        return super().get_permissions()
+
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         require_tenant_context(request)
@@ -42,8 +47,19 @@ class AudienceViewSet(viewsets.ViewSet):
     def _queryset(self):
         return annotate_audiences(visible_audiences(self.request.user, self._org()))
 
+    def _selected_unit_audiences(self):
+        queryset = self._queryset()
+        unit_id = self.request.query_params.get('unit_id')
+        if unit_id is None:
+            return queryset
+        try:
+            unit_id = int(unit_id)
+        except (ValueError, TypeError):
+            raise ValidationError({'unit_id': ['Enter a valid unit ID.']})
+        return queryset.filter(unit_id=unit_id)
+
     def _audience(self, pk):
-        item = self._queryset().filter(audience_id=pk).first()
+        item = self._selected_unit_audiences().filter(audience_id=pk).first()
         if not item:
             raise NotFound('Audience was not found in your allowed scope.')
         return item
@@ -68,6 +84,9 @@ class AudienceViewSet(viewsets.ViewSet):
     def _payload(self, audience, detail=False):
         admins = OrganizationUserRole.objects.filter(organization=audience.organization, audience=audience, role__name=TENANT_AUDIENCE_ADMIN).select_related('user').order_by('user__first_name')
         admin_data = [self._user_summary(a.user) for a in admins]
+        from api.services.tenant_scope_service import resolve_tenant_scope
+        scope = resolve_tenant_scope(self.request)
+        manage = scope.is_super_admin or audience.unit_id in scope.unit_ids
         data = {'id': audience.audience_id, 'name': audience.name, 'identifier': audience.identifier,
                 'unit': {'id': audience.unit_id, 'name': audience.unit.name}, 'type': audience.audience_type,
                 'typeLabel': audience.get_audience_type_display(), 'status': audience_status(audience),
@@ -75,7 +94,7 @@ class AudienceViewSet(viewsets.ViewSet):
                 'memberCount': getattr(audience, 'member_count', None) if hasattr(audience, 'member_count') else AudienceMember.objects.filter(audience=audience, is_active=True).count(),
                 'pendingCount': getattr(audience, 'pending_count', None) if hasattr(audience, 'pending_count') else Invitations.objects.filter(invited_audience=audience, status='pending').count(),
                 'createdAt': audience.created_at, 'updatedAt': audience.updated_at,
-                'availableActions': {'view': True, 'edit': self._is_super() or not audience.is_archived, 'archive': (self._is_super() or True) and not audience.is_archived, 'reactivate': audience.is_archived}}
+                'availableActions': {'view': True, 'edit': manage and not audience.is_archived, 'archive': manage and not audience.is_archived, 'reactivate': manage and audience.is_archived}}
         if detail:
             data.update({'description': audience.description, 'expectedMemberCount': audience.expected_member_count, 'metadata': audience.metadata,
                          'activity': list(TenantAuditLog.objects.filter(organization=audience.organization, audience=audience).order_by('-created_at').values('action', 'result', 'created_at')[:20])})
@@ -83,7 +102,7 @@ class AudienceViewSet(viewsets.ViewSet):
 
     @list_audiences_docs
     def list(self, request):
-        qs = self._queryset()
+        qs = self._selected_unit_audiences()
         q = (request.query_params.get('q') or request.query_params.get('search') or '').strip()
         if q:
             qs = qs.filter(Q(name__icontains=q) | Q(identifier__icontains=q) | Q(role_assignments__user__email__icontains=q) | Q(role_assignments__user__first_name__icontains=q)).distinct()
@@ -92,8 +111,6 @@ class AudienceViewSet(viewsets.ViewSet):
         if request.query_params.get('status'):
             wanted = request.query_params['status']
             qs = qs.filter(is_archived=True) if wanted == 'archived' else qs.filter(is_archived=False, is_active=(wanted == 'active'))
-        if self._is_super() and request.query_params.get('unit_id'):
-            qs = qs.filter(unit_id=request.query_params['unit_id'])
         if self._is_super() and request.query_params.get('admin_id'):
             qs = qs.filter(role_assignments__role__name=TENANT_AUDIENCE_ADMIN, role_assignments__user_id=request.query_params['admin_id'])
         qs = apply_sorting(qs, request, SORT_FIELDS, default='name')
@@ -104,7 +121,7 @@ class AudienceViewSet(viewsets.ViewSet):
     @action(detail=False, methods=['get'])
     @overview_audiences_docs
     def overview(self, request):
-        qs = visible_audiences(request.user, self._org())
+        qs = self._selected_unit_audiences()
         ids = qs.values_list('audience_id', flat=True)
         return Response({'data': {'totalAudiences': qs.count(), 'totalMembers': AudienceMember.objects.filter(audience_id__in=ids, is_active=True).count(), 'distinctAudienceAdmins': OrganizationUserRole.objects.filter(organization=self._org(), audience_id__in=ids, role__name=TENANT_AUDIENCE_ADMIN).values('user_id').distinct().count(), 'pendingInvitations': Invitations.objects.filter(organization=self._org(), invited_audience_id__in=ids, status='pending').count()}})
 

@@ -79,6 +79,8 @@ from .billing_models import (
     OrganizationPaymentMethod,
     Invoice,
     BillingWebhookEvent,
+    PaystackCheckout,
+    PaymentMethodSetupAttempt,
 )
 
 # 8. Notification models (reference Users)
@@ -182,6 +184,8 @@ __all__ = [
     'OrganizationPaymentMethod',
     'Invoice',
     'BillingWebhookEvent',
+    'PaystackCheckout',
+    'PaymentMethodSetupAttempt',
 
     # Notification models
     'Notifications',

@@ -12,6 +12,10 @@ from .views.member_view import (MemberScanView, MemberAttendanceView, MemberAtte
 from .views.attendance_correction_view import AttendanceCorrectionView
 from .views.super_admin_dashboard_view import SuperAdminDashboardView
 from .views.unit_admin_dashboard_view import UnitAdminDashboardView
+from .views.audience_admin_dashboard_view import AudienceAdminDashboardView
+from .views.search_view import TenantSearchView
+from .views.subscription_billing_view import PaystackCheckoutView, PaystackVerifyView, PaystackWebhookView
+from .views.subscription_billing_view import PaymentMethodSetupStatusView
 from .views.v1_audience_management_view import AudienceEligibleUsersView, V1AudienceViewSet
 
 from drf_spectacular.views import (
@@ -77,6 +81,7 @@ router.register(r'v1/sessions', SessionViewSet, basename='v1-sessions')
 router.register(r'v1/audiences', V1AudienceViewSet, basename='v1-audiences')
 
 urlpatterns = [
+    path('v1/search/', TenantSearchView.as_view(), name='v1-tenant-search'),
     path('member/attendance/scan/', MemberScanView.as_view(), name='member-scan'),
     path('member/attendance/', MemberAttendanceView.as_view(), name='member-attendance'),
     path('member/attendance/<uuid:pk>/', MemberAttendanceDetailView.as_view(), name='member-attendance-detail'),
@@ -87,6 +92,7 @@ urlpatterns = [
     path('member/preferences/', MemberPreferencesView.as_view(), name='member-preferences'),
     path('v1/dashboard/super-admin/', SuperAdminDashboardView.as_view(), name='v1-super-admin-dashboard'),
     path('v1/dashboard/unit-admin/', UnitAdminDashboardView.as_view(), name='v1-unit-admin-dashboard'),
+    path('v1/dashboard/audience-admin/', AudienceAdminDashboardView.as_view(), name='v1-audience-admin-dashboard'),
     path('v1/units/<int:unit_id>/audience-eligible-users/', AudienceEligibleUsersView.as_view(), name='v1-audience-eligible-users'),
     path('v1/attendance/check-in/', AttendanceCheckInView.as_view(), name='v1-attendance-check-in'),
     path('v1/sessions/<uuid:session_id>/attendance/<uuid:record_id>/correct/', AttendanceCorrectionView.as_view(), name='v1-attendance-correct'),
@@ -98,10 +104,14 @@ urlpatterns = [
     path('settings/account/password-change/', PasswordChangeView.as_view(), name='tenant-settings-password-change'),
     path('settings/account/password-reset/', PasswordResetView.as_view(), name='tenant-settings-password-reset'),
     path('subscription/', views.SubscriptionOverviewView.as_view(), name='subscription-overview'),
+    path('subscription/checkout/', PaystackCheckoutView.as_view(), name='subscription-checkout'),
+    path('subscription/verify/', PaystackVerifyView.as_view(), name='subscription-verify'),
+    path('subscription/webhooks/paystack/', PaystackWebhookView.as_view(), name='subscription-paystack-webhook'),
     path('subscription/plans/', views.SubscriptionPlanCatalogView.as_view(), name='subscription-plans'),
     path('subscription/plan-change/', views.SubscriptionPlanChangeView.as_view(), name='subscription-plan-change'),
     path('subscription/billing-cycle/', views.SubscriptionBillingCycleView.as_view(), name='subscription-billing-cycle'),
     path('subscription/payment-method/setup/', views.PaymentMethodSetupView.as_view(), name='subscription-payment-method-setup'),
+    path('subscription/payment-method/setup/<uuid:setup_id>/', PaymentMethodSetupStatusView.as_view(), name='subscription-payment-method-setup-status'),
     path('subscription/payment-method/', views.PaymentMethodView.as_view(), name='subscription-payment-method'),
     path('subscription/invoices/', views.InvoiceListView.as_view(), name='subscription-invoices'),
     path('subscription/invoices/<uuid:invoice_id>/download/', views.InvoiceDownloadView.as_view(), name='subscription-invoice-download'),

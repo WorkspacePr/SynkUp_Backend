@@ -22,7 +22,10 @@ class TenantContextMiddleware:
         billing_recovery_path = request.path.startswith((
             '/api/subscription/', '/api/billing/', '/api/organization-subscriptions/',
         ))
-        if organization and request.method not in {'GET', 'HEAD', 'OPTIONS'} and not billing_recovery_path:
+        account_recovery_path = request.path.startswith((
+            '/api/settings/account/', '/api/auth/', '/api/member/auth/',
+        ))
+        if organization and request.method not in {'GET', 'HEAD', 'OPTIONS'} and not billing_recovery_path and not account_recovery_path:
             allowed, error = check_subscription_can_write(organization, action=f'{request.method} {request.path}')
             if not allowed:
                 return JsonResponse(error, status=403)

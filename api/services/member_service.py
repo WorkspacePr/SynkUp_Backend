@@ -51,7 +51,7 @@ def session_dto(session, now, records):
     current = state(session, now)
     return dict(id=str(session.pk), name=session.name, audience=session.audience.name,
                 manager=manager(session), startsAt=iso(session.scheduled_start_at), endsAt=iso(session.scheduled_end_at),
-                state=current, canMarkAttendance=current == 'active' and own_record is None and session.audience.is_active and not session.audience.is_archived,
+                state=current, display_status=session.display_status(now), canMarkAttendance=current == 'active' and own_record is None and session.audience.is_active and not session.audience.is_archived,
                 attendanceRecordId=str(own_record) if own_record else None)
 
 
@@ -97,28 +97,39 @@ def date_filter(qs, params, org, field):
     return qs
 
 
+def active_audience_members(organization, *, joined_by=None):
+    """Actual audience membership, backed by active tenant membership; roles grant no eligibility."""
+    memberships = OrganizationUsers.objects.filter(
+        organization=organization, is_active=True, membership_status='active',
+        access_status='active', user__is_active=True,
+    )
+    members = AudienceMember.objects.filter(audience__organization=organization, is_active=True)
+    if joined_by is not None:
+        members = members.filter(joined_at__lte=joined_by)
+        memberships = memberships.filter(Q(joined_at__isnull=True) | Q(joined_at__lte=joined_by))
+    return members.filter(user_id__in=memberships.values('user_id'))
+
+
 @transaction.atomic
 def finalize_session(session_id, now=None):
     """Only finalise ended, non-cancelled sessions; never backfill pre-join absence."""
     now = now or timezone.now()
     session = AttendanceSession.objects.select_for_update().get(pk=session_id)
-    if session.attendance_finalized_at or session.status in {session.DRAFT, session.SCHEDULED, session.CANCELLED} or state(session, now) != 'ended':
+    if session.attendance_finalized_at or session.status in {session.DRAFT, session.SCHEDULED, session.EXPIRED, session.CANCELLED} or state(session, now) != 'ended':
         return
     if (session.actual_ended_at or session.scheduled_end_at) <= session.scheduled_start_at:
         AttendanceSession.objects.filter(pk=session.pk).update(attendance_finalized_at=now)
         return
-    eligible = AudienceMember.objects.filter(audience=session.audience, is_active=True,
-                                             joined_at__lte=session.scheduled_start_at)
-    active_users = OrganizationUsers.objects.filter(organization=session.organization, is_active=True,
-        membership_status='active', access_status='active', user__is_active=True).filter(
-        Q(joined_at__isnull=True) | Q(joined_at__lte=session.scheduled_start_at)).values('user_id')
+    eligible = active_audience_members(
+        session.organization, joined_by=session.scheduled_start_at,
+    ).filter(audience=session.audience)
     existing = session.records.values('user_id')
     AttendanceRecord.objects.bulk_create([
         AttendanceRecord(organization_id=session.organization_id, unit_id=session.unit_id,
                          audience_id=session.audience_id, session=session, user_id=user_id,
                          status='ABSENT', original_status='ABSENT', recorded_at_server=None,
                          creation_source='FINALISATION', validation_result='SESSION_FINALISED')
-        for user_id in eligible.filter(user_id__in=active_users).exclude(user_id__in=existing).values_list('user_id', flat=True)
+        for user_id in eligible.exclude(user_id__in=existing).values_list('user_id', flat=True)
     ], ignore_conflicts=True)
     AttendanceSession.objects.filter(pk=session.pk).update(attendance_finalized_at=now)
 

@@ -11,6 +11,7 @@ from api.services.user_management_service import (
     primary_role,
     role_api_value,
 )
+from api.services.tenant_scope_service import audience_is_in_scope, resolve_tenant_scope, scope_queryset
 from api.services.user_access_service import access_invitation_payload
 
 
@@ -82,9 +83,12 @@ class TenantUserListSerializer(serializers.ModelSerializer):
         return identifier.identifier_value if identifier else None
 
     def _audiences(self, obj):
+        request = self.context.get("request")
+        scope = resolve_tenant_scope(request) if request else None
         return [
             item.audience for item in obj.user.audiencemember_set.all()
             if item.is_active and item.audience.organization_id == obj.organization_id
+            and (scope is None or audience_is_in_scope(scope, item.audience))
         ]
 
     @extend_schema_field(TenantUserUnitSerializer(allow_null=True))
@@ -136,7 +140,8 @@ class TenantUserDetailSerializer(TenantUserListSerializer):
         records = obj.user.attendance_records.filter(
             session__organization=obj.organization,
         )
-        total = records.count()
+        if request := self.context.get("request"):
+            records = scope_queryset(records, resolve_tenant_scope(request))
         counts = {status: records.filter(status=status).count() for status in ("PRESENT", "LATE", "ABSENT")}
         last_record = records.order_by("-recorded_at_server", "-created_at").first()
         return {
@@ -151,7 +156,10 @@ class TenantUserDetailSerializer(TenantUserListSerializer):
         logs = obj.organization.tenant_audit_logs.filter(
             target_entity_type="user",
             target_entity_id=str(obj.user_id),
-        ).select_related("actor_user").order_by(
+        )
+        if request := self.context.get("request"):
+            logs = scope_queryset(logs, resolve_tenant_scope(request))
+        logs = logs.select_related("actor_user").order_by(
             "-created_at", "-id",
         )[:USER_DETAIL_RECENT_ACTIVITY_LIMIT]
         return [
@@ -174,13 +182,7 @@ class TenantUserDetailSerializer(TenantUserListSerializer):
                 "requires_reassignment_before_deactivation": bool(orphaned_admin_scopes(obj)),
             }
         scope = get_actor_scope(request.user, obj.organization)
-        is_scoped = (
-            scope["is_super_admin"]
-            or obj.unit_id in scope["unit_ids"]
-            or obj.user.audiencemember_set.filter(
-                audience_id__in=scope["audience_ids"], is_active=True,
-            ).exists()
-        )
+        is_scoped = scope["is_super_admin"] or obj.unit_id in scope["unit_ids"]
         is_admin = admin_assignments(obj).exists()
         return {
             "can_edit": is_scoped,

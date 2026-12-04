@@ -101,6 +101,7 @@ def _session_payload(session, now):
         "unit_name": session.unit.name,
         "starts_at": session.scheduled_start_at.isoformat(),
         "ends_at": session.scheduled_end_at.isoformat(),
+        "display_status": session.display_status(now),
         "status": status,
         "expected_count": session.expected_count,
         "present_count": session.present_count,
@@ -110,12 +111,14 @@ def _session_payload(session, now):
     }
 
 
-def _audience_section(organization, unit_ids, now):
+def _audience_section(organization, unit_ids, now, audience_ids=None):
     base = OrganizationAudience.objects.filter(
         organization=organization,
         unit_id__in=unit_ids,
         is_archived=False,
     )
+    if audience_ids is not None:
+        base = base.filter(audience_id__in=audience_ids)
     counts = base.aggregate(
         total=Count("audience_id"),
         active=Count("audience_id", filter=Q(is_active=True)),
@@ -178,10 +181,10 @@ def _audience_section(organization, unit_ids, now):
     return {**counts, "items": items}, audiences
 
 
-def _trend(rows, today):
+def _trend(rows, today, end_field="scheduled_end_at"):
     values = defaultdict(lambda: {"present": 0, "late": 0, "expected": 0})
     for session in rows:
-        bucket = values[timezone.localtime(session.scheduled_end_at).date()]
+        bucket = values[timezone.localtime(getattr(session, end_field)).date()]
         bucket["present"] += session.present_count
         bucket["late"] += session.late_count
         bucket["expected"] += session.expected_count
@@ -203,7 +206,7 @@ def _trend(rows, today):
     return result
 
 
-def _attention_items(completed_rows, audiences):
+def _attention_items(completed_rows, audiences, limit=10):
     items = []
     for session in completed_rows:
         rate = _rate(session.present_count + session.late_count, session.expected_count)
@@ -234,14 +237,17 @@ def _attention_items(completed_rows, audiences):
                 "occurred_at": audience.updated_at.isoformat(),
                 "action_url": f"/dashboard/audiences/{audience.audience_id}",
             })
-    return sorted(items, key=lambda item: item["occurred_at"], reverse=True)[:10]
+    return sorted(items, key=lambda item: item["occurred_at"], reverse=True)[:limit]
 
 
-def _recent_activity(organization, unit_ids):
+def _recent_activity(organization, unit_ids, audience_ids=None):
     logs = TenantAuditLog.objects.filter(
         organization=organization,
         unit_id__in=unit_ids,
-    ).select_related("actor_user", "unit", "audience").order_by("-created_at", "-id")[:10]
+    )
+    if audience_ids is not None:
+        logs = logs.filter(audience_id__in=audience_ids)
+    logs = logs.select_related("actor_user", "unit", "audience").order_by("-created_at", "-id")[:10]
     result = []
     for log in logs:
         actor_name = None
@@ -271,7 +277,8 @@ def _recent_activity(organization, unit_ids):
     return result
 
 
-def build_unit_admin_dashboard(*, organization, units, selected_unit=None):
+def build_unit_admin_dashboard(*, organization, units, selected_unit=None, audience_ids=None):
+    from api.services.session_service import close_elapsed_sessions
     now = timezone.now()
     today = timezone.localdate()
     current_start = timezone.make_aware(
@@ -288,6 +295,9 @@ def build_unit_admin_dashboard(*, organization, units, selected_unit=None):
         organization=organization,
         unit_id__in=unit_ids,
     )
+    if audience_ids is not None:
+        base_sessions = base_sessions.filter(audience_id__in=audience_ids)
+    close_elapsed_sessions(base_sessions, now)
     current_completed = list(_session_rows(base_sessions.filter(
         status__in=COMPLETED_STATES,
         scheduled_end_at__gte=current_start,
@@ -328,13 +338,16 @@ def build_unit_admin_dashboard(*, organization, units, selected_unit=None):
     recent_sessions = list(_session_rows(base_sessions.exclude(
         status=AttendanceSession.DRAFT,
     ).order_by("-scheduled_start_at")[:5]))
-    audience_section, audience_rows = _audience_section(organization, unit_ids, now)
-    total_members = AudienceMember.objects.filter(
+    audience_section, audience_rows = _audience_section(organization, unit_ids, now, audience_ids)
+    member_queryset = AudienceMember.objects.filter(
         audience__organization=organization,
         audience__unit_id__in=unit_ids,
         audience__is_archived=False,
         is_active=True,
-    ).values("user_id").distinct().count()
+    )
+    if audience_ids is not None:
+        member_queryset = member_queryset.filter(audience_id__in=audience_ids)
+    total_members = member_queryset.values("user_id").distinct().count()
 
     accessible_units = [{"id": unit.unit_id, "name": unit.name} for unit in units]
     return {
@@ -374,5 +387,5 @@ def build_unit_admin_dashboard(*, organization, units, selected_unit=None):
         "audiences": audience_section,
         "attendance_trend": _trend(trend_completed, today),
         "attention_required": _attention_items(current_completed, audience_rows),
-        "recent_activity": _recent_activity(organization, unit_ids),
+        "recent_activity": _recent_activity(organization, unit_ids, audience_ids),
     }

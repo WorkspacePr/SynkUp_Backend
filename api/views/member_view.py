@@ -25,6 +25,7 @@ from api.docs.member_docs import (
     member_preferences_get_docs,
     member_preferences_update_docs,
 )
+from api.models import AudienceMember
 from api.models.member_models import MemberPreference
 from api.permissions import IsActiveMobileTenantUser
 from api.services import member_service as service
@@ -174,9 +175,25 @@ class MemberOrganisationView(MemberBaseView):
     @member_organisation_docs
     def get(self, request):
         org = request.organization
+        membership = request.member_membership
+        audiences = list(AudienceMember.objects.filter(
+            user=request.user, is_active=True,
+            audience__organization=org, audience__is_active=True,
+            audience__is_archived=False, audience__unit__is_active=True,
+            audience__unit__is_archived=False,
+        ).select_related('audience__unit').order_by('audience__name', 'audience_id'))
+        # A member may belong to multiple audiences and even multiple units.
+        # The explicit membership unit takes precedence when present.
+        unit = membership.unit if membership.unit_id and membership.unit.organization_id == org.pk and membership.unit.is_active and not membership.unit.is_archived else None
+        if unit is None and audiences:
+            unit = audiences[0].audience.unit
         return Response(dict(id=str(org.pk), name=org.name, subdomain=org.subdomain,
             code=org.subdomain.upper(), logo=request.build_absolute_uri(org.logo.url) if org.logo else None,
-            supportEmail=org.official_email or None, timezone=str(service.org_timezone(org))))
+            supportEmail=org.official_email or None, timezone=str(service.org_timezone(org)),
+            unit={'id': str(unit.pk), 'name': unit.name} if unit else None,
+            audiences=[{'id': str(item.audience_id), 'name': item.audience.name,
+                        'unitId': str(item.audience.unit_id), 'unitName': item.audience.unit.name}
+                       for item in audiences]))
 
 
 class MemberPreferencesView(MemberBaseView):

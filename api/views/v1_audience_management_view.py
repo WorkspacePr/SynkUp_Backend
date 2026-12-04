@@ -448,8 +448,8 @@ class AudienceEligibleUsersView(APIView):
         if exclude_value not in {'true', 'false'}:
             raise ValidationError({'exclude_assigned': ['Use true or false.']})
 
-        memberships = OrganizationUsers.objects.filter(
-            organization=scope.organization,
+        from api.services.user_management_service import visible_memberships
+        memberships = visible_memberships(request.user, scope.organization).filter(
             unit=unit,
             membership_status='active',
             access_status='active',
@@ -493,6 +493,7 @@ class AudienceEligibleUsersView(APIView):
             user_id__in=user_ids,
             is_active=True,
             audience__organization=scope.organization,
+            audience_id__in=permitted_audience_ids(scope),
         ).select_related('audience')
         audiences_by_user = {user_id: [] for user_id in user_ids}
         for item in audience_rows:

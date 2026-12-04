@@ -1,7 +1,10 @@
 from urllib.parse import urlparse
 
 from django.db import transaction
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse
+import requests
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.pagination import PageNumberPagination
@@ -9,7 +12,12 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from api.models import Invoice, OrganizationPaymentMethod
+from api.models import Invoice, OrganizationPaymentMethod, OrganizationUsers, PaystackCheckout
+from api.models import PaymentMethodSetupAttempt
+from api.services.payment_method_setup_service import start_payment_method_setup, get_setup_status
+from api.services.paystack_service import start_checkout, verify_checkout, receive_webhook
+from api.services.invoice_pdf_service import render_subscription_invoice
+from rest_framework.exceptions import ValidationError
 from api.permissions import IsTenantSuperAdmin, TENANT_SUPER_ADMIN, user_has_organization_role
 from api.services.audit_service import log_tenant_action
 from api.services.subscription_billing_service import (
@@ -46,6 +54,46 @@ class SubscriptionOverviewView(SubscriptionSuperAdminView):
     @subscription_overview_docs
     def get(self, request):
         return Response(get_subscription_overview(request.organization))
+
+
+class PaystackCheckoutView(SubscriptionSuperAdminView):
+    @extend_schema(request=inline_serializer('PaystackCheckoutRequest', fields={
+        'plan_id': serializers.CharField(), 'billing_cycle': serializers.ChoiceField(choices=['monthly', 'annual'])}),
+        responses={200: inline_serializer('PaystackCheckoutResponse', fields={
+            'authorization_url': serializers.URLField(), 'reference': serializers.CharField()})}, tags=['Subscription'])
+    def post(self, request):
+        if not OrganizationUsers.objects.filter(organization=request.organization, user=request.user,
+                is_primary_admin=True, is_active=True, membership_status='active').exists():
+            raise PermissionDenied('Only the primary billing Super Admin can start checkout.')
+        return Response(start_checkout(request.organization, request.user,
+                        request.data.get('plan_id'), request.data.get('billing_cycle')))
+
+
+class PaystackVerifyView(SubscriptionSuperAdminView):
+    @extend_schema(request=inline_serializer('PaystackVerifyRequest', fields={'reference': serializers.CharField()}),
+        responses={200: inline_serializer('PaystackVerifyResponse', fields={
+            'status': serializers.ChoiceField(choices=['success', 'pending', 'failed']),
+            'subscription': serializers.JSONField(allow_null=True)})}, tags=['Subscription'])
+    def post(self, request):
+        if not OrganizationUsers.objects.filter(organization=request.organization, user=request.user,
+                is_primary_admin=True, is_active=True, membership_status='active').exists():
+            raise PermissionDenied('Only the primary billing Super Admin can verify checkout.')
+        reference = request.data.get('reference')
+        checkout = PaystackCheckout.objects.filter(reference=reference, organization=request.organization).first()
+        if not checkout:
+            raise NotFound('Checkout not found.')
+        return Response(verify_checkout(checkout))
+
+
+class PaystackWebhookView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(request=None, responses={200: inline_serializer('PaystackWebhookAcknowledgement', fields={
+        'received': serializers.BooleanField()})}, tags=['Subscription'])
+    def post(self, request):
+        receive_webhook(request.body, request.headers.get('Paystack-Signature') or request.headers.get('x-paystack-signature'))
+        return Response({'received': True})
 
 
 class SubscriptionPlanCatalogView(SubscriptionSuperAdminView):
@@ -89,6 +137,15 @@ class SubscriptionBillingCycleView(SubscriptionSuperAdminView):
 class PaymentMethodSetupView(SubscriptionSuperAdminView):
     @payment_method_setup_docs
     def post(self, request):
+        from django.conf import settings
+        if settings.PAYSTACK_SECRET_KEY:
+            if not OrganizationUsers.objects.filter(organization=request.organization, user=request.user,
+                    is_primary_admin=True, is_active=True, membership_status='active').exists():
+                raise PermissionDenied('Only the primary billing Super Admin can change the payment method.')
+            serializer = PaymentMethodSetupSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            result = start_payment_method_setup(request.organization, request.user, serializer.validated_data.get('return_url'))
+            return Response(result, status=status.HTTP_201_CREATED)
         serializer = PaymentMethodSetupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         result = setup_payment_method(request.organization, serializer.validated_data.get('return_url'))
@@ -99,6 +156,22 @@ class PaymentMethodSetupView(SubscriptionSuperAdminView):
             metadata={'provider': result['provider'], 'setup_id': result['setup_id']},
         )
         return Response(result, status=status.HTTP_201_CREATED)
+
+
+class PaymentMethodSetupStatusView(SubscriptionSuperAdminView):
+    @extend_schema(responses={200: inline_serializer('PaymentMethodSetupStatusResponse', fields={
+        'status': serializers.ChoiceField(choices=['pending', 'success', 'failed']),
+        'payment_method': serializers.JSONField(allow_null=True),
+    })}, tags=['Subscription'])
+    def get(self, request, setup_id):
+        if not OrganizationUsers.objects.filter(organization=request.organization, user=request.user,
+                is_primary_admin=True, is_active=True, membership_status='active').exists():
+            raise PermissionDenied('Only the primary billing Super Admin can inspect payment setup.')
+        attempt = PaymentMethodSetupAttempt.objects.select_related('subscription__plan').filter(
+            pk=setup_id, organization=request.organization).first()
+        if not attempt:
+            raise NotFound('Payment-method setup not found.')
+        return Response(get_setup_status(attempt))
 
 
 class PaymentMethodView(SubscriptionSuperAdminView):
@@ -140,7 +213,20 @@ class InvoiceDownloadView(SubscriptionSuperAdminView):
         if not invoice:
             raise NotFound('Invoice not found.')
         download_url = get_billing_provider().invoice_download_url(invoice)
-        if not download_url or urlparse(download_url).scheme != 'https':
+        parsed = urlparse(download_url or '')
+        if parsed.scheme == 'https' and parsed.hostname in {'paystack.com', 'www.paystack.com', 'receipt.paystack.com'}:
+            try:
+                upstream = requests.get(download_url, timeout=10, allow_redirects=False)
+                upstream.raise_for_status()
+            except requests.RequestException:
+                raise NotFound('Invoice is temporarily unavailable.')
+            content_type = upstream.headers.get('Content-Type', '').split(';')[0]
+            if content_type != 'application/pdf' or len(upstream.content) > 10_000_000:
+                raise NotFound('Invoice PDF is not available.')
+            pdf = upstream.content
+        elif invoice.provider == 'paystack' and invoice.status == 'paid':
+            pdf = render_subscription_invoice(invoice)
+        else:
             raise NotFound('Invoice download is not available.')
         log_tenant_action(
             organization=request.organization, actor_user=request.user,
@@ -148,7 +234,9 @@ class InvoiceDownloadView(SubscriptionSuperAdminView):
             target_entity_type='invoice', target_entity_id=invoice.invoice_id,
             target_display=invoice.number, request=request,
         )
-        return HttpResponseRedirect(download_url)
+        response = HttpResponse(pdf, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="invoice-{invoice.invoice_id}.pdf"'
+        return response
 
 
 class BillingWebhookView(APIView):

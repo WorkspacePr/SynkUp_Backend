@@ -43,6 +43,19 @@ class MemberAPITests(APITestCase):
         claims.update(values)
         return jwt.encode(claims, settings.QR_SIGNING_KEY, algorithm='HS256')
 
+    def test_organisation_shows_only_current_member_assignments(self):
+        response = self.client.get('/api/member/organisation/')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['unit'], {'id': str(self.unit.pk), 'name': self.unit.name})
+        self.assertEqual(response.data['audiences'], [{
+            'id': str(self.audience.pk), 'name': self.audience.name,
+            'unitId': str(self.unit.pk), 'unitName': self.unit.name,
+        }])
+        AudienceMember.objects.filter(user=self.member, audience=self.audience).update(is_active=False)
+        response = self.client.get('/api/member/organisation/')
+        self.assertIsNone(response.data['unit'])
+        self.assertEqual(response.data['audiences'], [])
+
     def test_real_dashboard_qr_scan_and_shared_record(self):
         admin_client = APIClient()
         admin_client.force_authenticate(self.admin)
@@ -337,6 +350,9 @@ class MemberAPITests(APITestCase):
             link = next(line for line in text.splitlines() if line.startswith('http'))
             token = parse_qs(urlparse(link).query)['token'][0]
             self.assertEqual(signing.loads(token, salt='member-password-reset')['subdomain'], self.org.subdomain)
+            from django.urls import reverse
+            web_body = dict(body, token=token, new_password="AnotherSecurePassword789!")
+            self.assertEqual(self.client.post(reverse("tenant-password-reset-confirm"), web_body, format="json").status_code, 200)
             unknown = self.client.post('/api/member/auth/forgot-password/', {'email': 'unknown@example.test',
                 'organization_hint': {'subdomain': self.org.subdomain}}, format='json')
             self.assertEqual(exists.data, unknown.data)

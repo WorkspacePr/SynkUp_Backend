@@ -32,7 +32,7 @@ from api.services.auth_service import (
     change_authenticated_user_password,
     get_tenant_login_context,
     request_tenant_password_reset,
-    reset_tenant_password,
+    reset_member_password,
     start_member_mobile_login,
 )
 from api.views.auth_view import RememberMeTokenRefreshSerializer
@@ -190,22 +190,10 @@ member_forgot_password.cls.throttle_scope = "tenant_password_reset_request"
 @permission_classes([AllowAny])
 @throttle_classes([ScopedRateThrottle])
 def member_reset_password(request):
-    from django.core import signing
-    from api.models import Organizations
-    from rest_framework.exceptions import PermissionDenied
     serializer = TenantPasswordResetConfirmSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    try:
-        wrapped = signing.loads(serializer.validated_data['token'], salt='member-password-reset', max_age=900)
-        if wrapped['subdomain'] != serializer.validated_data['organization_hint']['subdomain'] or wrapped['uid'] != serializer.validated_data['uid']:
-            raise signing.BadSignature
-        reset_token = wrapped['token']
-    except (signing.BadSignature, KeyError, TypeError):
-        return Response({'error': 'Invalid or expired tenant reset link'}, status=400)
-    if not Organizations.objects.filter(subdomain=wrapped['subdomain'], status__in=['active', 'trial']).exists():
-        raise PermissionDenied('Organisation access is restricted.')
-    result, status_code = reset_tenant_password(
-        serializer.validated_data["uid"], reset_token,
+    result, status_code = reset_member_password(
+        serializer.validated_data["uid"], serializer.validated_data["token"],
         serializer.validated_data["new_password"],
         serializer.validated_data["organization_hint"]["subdomain"], request,
     )

@@ -50,6 +50,27 @@ class SessionAttendanceAPITests(APITestCase):
             qr_refresh_interval_seconds=30, status=status,
         )
 
+    def test_start_and_close_at_schedule_boundaries(self):
+        session = self.make_session(status=AttendanceSession.SCHEDULED)
+        url = f"/api/v1/sessions/{session.pk}/"
+        def start():
+            return self.client.post(url + 'start/', {'version': 1}, format='json')
+        self.assertFalse(self.client.get(url).data['data']['actions']['start'])
+        self.assertEqual(start().status_code, 409)
+        with patch('django.utils.timezone.now', return_value=session.scheduled_start_at):
+            self.assertEqual(self.client.get(url).data['data']['display_status'], 'ready_to_start')
+            self.assertEqual(start().status_code, 200)
+        never_started = self.make_session(status=AttendanceSession.SCHEDULED)
+        with patch('django.utils.timezone.now', return_value=never_started.scheduled_end_at):
+            self.assertEqual(self.client.get(url).data['data']['status'], 'COMPLETED')
+            self.assertEqual(self.client.get(url + 'qr/').status_code, 409)
+            never_url = f"/api/v1/sessions/{never_started.pk}/"
+            self.assertEqual(self.client.get(never_url).data['data']['status'], 'EXPIRED')
+            self.assertEqual(self.client.post(never_url + 'start/', {'version': 2}, format='json').status_code, 409)
+        session.refresh_from_db()
+        self.assertEqual(session.actual_ended_at, session.scheduled_end_at)
+        self.assertFalse(never_started.records.exists())
+
     def test_assigned_audience_admin_can_create_start_and_get_signed_qr(self):
         created=self.create_session(); response=self.client.post(f"/api/v1/sessions/{created['id']}/start/",{'version':created['version']},format='json'); self.assertEqual(response.status_code,200,response.data); self.assertEqual(response.data['data']['status'],'LIVE'); self.assertEqual(response.data['data']['qr']['token'].count('.'),2)
 

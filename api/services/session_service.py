@@ -21,6 +21,28 @@ class SessionAPIError(APIException):
         super().__init__(detail)
 
 
+def close_elapsed_sessions(queryset, now=None):
+    from api.services.member_service import finalize_session
+
+    now = now or timezone.now()
+    due = queryset.filter(status__in=['SCHEDULED', 'LIVE'], scheduled_end_at__lte=now)
+    for session_id in due.order_by('pk').values_list('pk', flat=True):
+        with transaction.atomic():
+            session = due.select_for_update().filter(pk=session_id).first()
+            if session is None:
+                continue
+            session.version += 1
+            if session.status == session.LIVE:
+                session.status = session.COMPLETED
+                session.actual_ended_at = session.scheduled_end_at
+            else:
+                session.status = session.EXPIRED
+            session.save(update_fields=['status', 'actual_ended_at', 'version', 'updated_at'])
+            if session.status == session.COMPLETED:
+                finalize_session(session.pk, now)
+            emit(session, 'session.' + session.status.lower(), {'version': session.version})
+
+
 def actor_scope(request):
     assignments = list(getattr(request, 'organization_roles', []) or [])
     roles = {a.role.name for a in assignments}
@@ -98,7 +120,7 @@ def available_actions(request, session):
     return {
         'edit': operate and session.status in {session.DRAFT, session.SCHEDULED},
         'schedule': operate and session.status == session.DRAFT,
-        'start': operate and session.status == session.SCHEDULED,
+        'start': operate and session.display_status(timezone.now()) == 'ready_to_start',
         'extend': operate and session.status in {session.SCHEDULED, session.LIVE},
         'adjust_late_allowance': operate and session.status in {session.SCHEDULED, session.LIVE},
         'complete': operate and session.status == session.LIVE,
@@ -142,8 +164,11 @@ def transition(request, session_id, target, version, reason=None):
         require_subscription_write(session.organization, 'session activation')
         if not session.audience.is_active or session.audience.is_archived: raise SessionAPIError('AUDIENCE_INACTIVE', 'The audience is inactive.', 409)
         lock_audience(session.audience_id); ensure_no_overlap(session)
+        now = timezone.now()
+        if not session.scheduled_start_at <= now < session.scheduled_end_at:
+            raise SessionAPIError('OUTSIDE_SESSION_WINDOW', 'Start the session during its scheduled window.', 409)
         session.actual_started_at = now
-    elif target == session.COMPLETED: session.actual_ended_at = now
+    elif target == session.COMPLETED: session.actual_ended_at = min(now, session.scheduled_end_at)
     elif target == session.LOCKED: session.locked_at = now
     elif target == session.ARCHIVED: session.is_archived = True
     elif target == session.CANCELLED:

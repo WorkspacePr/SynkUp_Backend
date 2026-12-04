@@ -14,7 +14,7 @@ from api.pagination import StandardResultsSetPagination
 from api.permissions import CanAccessSession
 from api.session_serializers import SessionSerializer
 from api.services.attendance_qr_service import issue_qr
-from api.services.session_service import SessionAPIError, audit, emit, ensure_no_overlap, lock_audience, require_audience_operator, require_subscription_write, require_version, scoped_sessions, transition
+from api.services.session_service import SessionAPIError, close_elapsed_sessions, audit, emit, ensure_no_overlap, lock_audience, require_audience_operator, require_subscription_write, require_version, scoped_sessions, transition
 from api.services.tenant_context_service import require_tenant_context
 from api.services.plan_enforcement_service import enforce_plan_limit_or_raise
 from api.docs.session_docs import (
@@ -37,7 +37,10 @@ def ok(data,message='OK',status_code=200): return Response({'success':True,'data
 )
 class SessionViewSet(viewsets.ModelViewSet):
     queryset=AttendanceSession.objects.none(); serializer_class=SessionSerializer; permission_classes=[IsAuthenticated, CanAccessSession]; pagination_class=StandardResultsSetPagination; lookup_field='session_id'
-    def initial(self,request,*args,**kwargs): super().initial(request,*args,**kwargs); require_tenant_context(request)
+    def initial(self,request,*args,**kwargs):
+        super().initial(request,*args,**kwargs)
+        require_tenant_context(request)
+        close_elapsed_sessions(scoped_sessions(request).select_related(None))
     def get_throttles(self):
         if getattr(self,'action',None)=='qr': self.throttle_scope='attendance_qr'
         return super().get_throttles()

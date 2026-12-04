@@ -135,10 +135,19 @@ The project-standard error envelope is used for validation, authorization, and n
 Apply `api.0026_report_generation_backend`, then run the worker independently from the web process:
 
 ```bash
-python manage.py generate_reports
+python manage.py generate_reports --watch
 ```
 
-Run it under the deployment scheduler/worker supervisor. Local exports are written outside
+Keep this running in a second terminal alongside `runserver`. It polls every three seconds
+and processes up to 25 jobs per batch. Configure with `--interval 3 --batch-size 25`.
+Without `--watch`, the command drains the current queue once and exits; it does not process
+reports requested later. A report stays `generating` while its job is queued or running.
+The frontend should poll the report detail endpoint until `ready` or `failed`, then refresh
+the signed download link. Restarting the worker picks up existing queued reports.
+
+Run continuous mode under a deployment worker supervisor, or schedule the one-shot command.
+The worker needs the same database and private report storage as the web process.
+Local exports are written outside
 `MEDIA_ROOT` to `REPORT_STORAGE_ROOT` (default: `private_reports`). For production object storage,
 set `REPORT_STORAGE_CLASS` to a private Django storage backend. The backend must not return public
 or permanent object URLs.

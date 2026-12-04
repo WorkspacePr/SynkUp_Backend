@@ -244,7 +244,7 @@ class UnitAdminDashboardAPITests(APITestCase):
         self._record(previous, self.member_one, AttendanceRecord.PRESENT)
         cancelled = self._session(self.audience_one, AttendanceSession.CANCELLED, days=-1)
         self._record(cancelled, self.member_one, AttendanceRecord.PRESENT)
-        self._session(self.audience_one, AttendanceSession.LIVE, hours=-1)
+        self._session(self.audience_one, AttendanceSession.LIVE, hours=0)
         self._session(self.audience_one, AttendanceSession.SCHEDULED, hours=2)
 
         response = self.client.get(self.url)

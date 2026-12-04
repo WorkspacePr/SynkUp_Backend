@@ -308,6 +308,7 @@ def _today_sessions(organization, unit, today):
             "end_time": session.scheduled_end_at.isoformat(),
             "present_count": present,
             "eligible_count": eligible,
+            "display_status": session.display_status(timezone.now()),
             "status": "active" if session.status == AttendanceSession.LIVE else "upcoming",
         })
     return rows
@@ -384,7 +385,9 @@ def _system_health(organization, subscription, attention_count):
 
 
 def build_super_admin_dashboard(*, organization, unit=None):
+    from api.services.session_service import close_elapsed_sessions
     now = timezone.now()
+    close_elapsed_sessions(AttendanceSession.objects.filter(organization=organization), now)
     today = timezone.localdate()
     current_start, previous_start = _metric_periods(now)
     period = _period_payload(current_start, now)

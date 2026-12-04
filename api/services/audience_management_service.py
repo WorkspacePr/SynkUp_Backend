@@ -20,7 +20,11 @@ def visible_audiences(actor, organization):
         organization=organization, user=actor, role__name=TENANT_UNIT_ADMIN,
         unit__isnull=False,
     ).values_list('unit_id', flat=True)
-    return base.filter(unit_id__in=unit_ids)
+    audience_ids = OrganizationUserRole.objects.filter(
+        organization=organization, user=actor, role__name=TENANT_AUDIENCE_ADMIN,
+        audience__isnull=False,
+    ).values_list('audience_id', flat=True)
+    return base.filter(Q(unit_id__in=unit_ids) | Q(audience_id__in=audience_ids))
 
 
 def require_manage_scope(actor, audience):
@@ -70,9 +74,11 @@ def validate_unit_user_ids(*, organization, unit, user_ids, field_name='user_ids
     return [by_user_id[user_id] for user_id in unique_ids]
 
 
-def classify_unit_user_ids(*, organization, unit, user_ids):
+def classify_unit_user_ids(*, organization, unit, user_ids, actor=None):
     unique_ids = list(dict.fromkeys(user_ids))
-    memberships = list(OrganizationUsers.objects.filter(
+    from api.services.user_management_service import visible_memberships
+    candidates = visible_memberships(actor, organization) if actor else OrganizationUsers.objects.all()
+    memberships = list(candidates.filter(
         organization=organization,
         unit=unit,
         user_id__in=unique_ids,
@@ -122,6 +128,7 @@ def assign_members_idempotently(*, audience, actor, user_ids):
     memberships, rejected = classify_unit_user_ids(
         organization=audience.organization,
         unit=audience.unit,
+        actor=actor,
         user_ids=unique_ids,
     )
     active_ids = set(AudienceMember.objects.filter(

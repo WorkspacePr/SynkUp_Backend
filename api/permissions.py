@@ -487,6 +487,18 @@ class IsTenantSuperOrUnitAdmin(_TenantRolesPermission):
 class CanAccessDashboard(_TenantRolesPermission):
     allowed_roles = frozenset({TENANT_SUPER_ADMIN, TENANT_UNIT_ADMIN, TENANT_AUDIENCE_ADMIN})
 
+class CanReadScopedUsers(CanAccessDashboard):
+    def has_permission(self, request, view):
+        from api.services.tenant_scope_service import resolve_tenant_scope
+        if not super().has_permission(request, view):
+            return False
+        scope = resolve_tenant_scope(request)
+        return bool(scope.is_super_admin or scope.unit_ids or scope.audience_ids)
+
+    def has_object_permission(self, request, view, obj):
+        return view.get_queryset().filter(pk=obj.pk).exists()
+
+
 class CanAccessSession(CanAccessDashboard): pass
 class CanAccessAttendance(CanAccessDashboard): pass
 class CanAccessReport(CanAccessDashboard): pass

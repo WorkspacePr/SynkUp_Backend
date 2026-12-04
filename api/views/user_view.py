@@ -34,7 +34,8 @@ from api.models import (
     UserProfile,
     Users,
 )
-from api.permissions import IsTenantSuperOrUnitAdmin
+from api.permissions import CanReadScopedUsers, IsTenantSuperOrUnitAdmin
+from api.services.tenant_scope_service import permitted_audience_ids, resolve_tenant_scope
 from api.docs.user_docs import (
     activate_user_docs,
     bulk_assign_audience_users_docs,
@@ -413,6 +414,8 @@ class UserViewSet(viewsets.ModelViewSet):
         return TenantUserListSerializer
 
     def get_permissions(self):
+        if self.action in {"list", "retrieve"}:
+            return [IsAuthenticated(), CanReadScopedUsers()]
         return super().get_permissions()
 
     def _bulk_membership_map(self, user_ids):
@@ -459,10 +462,14 @@ class UserViewSet(viewsets.ModelViewSet):
         if unit_id:
             queryset = queryset.filter(unit_id=unit_id)
         if audience_id:
-            queryset = queryset.filter(
-                user__audiencemember__audience_id=audience_id,
-                user__audiencemember__is_active=True,
-            )
+            allowed = permitted_audience_ids(resolve_tenant_scope(request))
+            if not str(audience_id).isdigit() or int(audience_id) not in allowed:
+                queryset = queryset.none()
+            else:
+                queryset = queryset.filter(
+                    user__audiencemember__audience_id=audience_id,
+                    user__audiencemember__is_active=True,
+                )
         if request.query_params.get("status"):
             active = request.query_params["status"].lower() == "active"
             if active:

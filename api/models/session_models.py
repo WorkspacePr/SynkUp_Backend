@@ -8,7 +8,8 @@ from django.db.models import Q
 class AttendanceSession(models.Model):
     DRAFT, SCHEDULED, LIVE = "DRAFT", "SCHEDULED", "LIVE"
     COMPLETED, LOCKED, ARCHIVED, CANCELLED = "COMPLETED", "LOCKED", "ARCHIVED", "CANCELLED"
-    STATUS_CHOICES = [(v, v.title()) for v in (DRAFT, SCHEDULED, LIVE, COMPLETED, LOCKED, ARCHIVED, CANCELLED)]
+    EXPIRED = "EXPIRED"
+    STATUS_CHOICES = [(v, v.title()) for v in (DRAFT, SCHEDULED, LIVE, COMPLETED, LOCKED, ARCHIVED, CANCELLED, EXPIRED)]
     TRANSITIONS = {DRAFT: {SCHEDULED, CANCELLED}, SCHEDULED: {LIVE, CANCELLED}, LIVE: {COMPLETED}, COMPLETED: {LOCKED, ARCHIVED}, LOCKED: {ARCHIVED}, ARCHIVED: set(), CANCELLED: set()}
     ALLOWED_QR_INTERVALS = (15, 20, 30, 45, 60)
 
@@ -60,6 +61,16 @@ class AttendanceSession(models.Model):
 
     @property
     def id(self): return self.session_id
+
+    def display_status(self, now):
+        if self.status == self.SCHEDULED:
+            if now >= self.scheduled_end_at:
+                return 'expired'
+            if now >= self.scheduled_start_at:
+                return 'ready_to_start'
+        if self.status == self.LIVE:
+            return 'completed' if now >= self.scheduled_end_at else 'active'
+        return self.status.lower()
 
     def can_transition_to(self, target): return target in self.TRANSITIONS.get(self.status, set())
 

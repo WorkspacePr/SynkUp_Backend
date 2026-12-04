@@ -3144,7 +3144,7 @@ class PlanAndSubscriptionLimitEnforcementTests(APITestCase):
         force_authenticate(request, user=self.admin_user)
         response = OrganizationViewSet.as_view({"post": "add_member"})(request, pk=self.organization.organization_id)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(response.data["code"], "PLAN_USER_LIMIT_REACHED")
+        self.assertEqual(response.data["code"], "plan_limit_reached")
 
     def test_user_limit_reached_blocks_invitation_creation(self):
         self.client.force_authenticate(user=self.admin_user)
@@ -3158,14 +3158,14 @@ class PlanAndSubscriptionLimitEnforcementTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(response.data["code"], "PLAN_USER_LIMIT_REACHED")
+        self.assertEqual(response.data["code"], "plan_limit_reached")
 
     def test_unit_limit_reached_blocks_unit_creation(self):
         request = self.factory.post("/api/units/", {"name": "Overflow Unit"}, format="json")
         force_authenticate(request, user=self.admin_user)
         response = UnitViewSet.as_view({"post": "create"})(request)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(response.data["code"], "PLAN_UNIT_LIMIT_REACHED")
+        self.assertEqual(response.data["code"], "plan_limit_reached")
 
     def test_expired_subscription_blocks_attendance_session_creation(self):
         self.subscription.status = "cancelled"
@@ -4117,7 +4117,7 @@ class OrganizationOnboardingUnitSetupTests(APITestCase):
         )
         response = self._create_unit(self.super_admin, {"name": "Unit C"})
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(response.data["code"], "PLAN_UNIT_LIMIT_REACHED")
+        self.assertEqual(response.data["code"], "plan_limit_reached")
 
     def test_unit_creation_creates_tenant_audit_log(self):
         response = self._create_unit(self.super_admin, {"name": "Audited Unit"})
