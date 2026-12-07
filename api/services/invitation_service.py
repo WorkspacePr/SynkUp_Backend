@@ -1,6 +1,10 @@
 import secrets
+import logging
 from datetime import timedelta
+from html import escape
+from urllib.parse import quote
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -33,6 +37,63 @@ from api.services.plan_enforcement_service import (
     PlanEnforcementError,
     enforce_plan_limit_or_raise,
 )
+from api.utils.emailing import send_html_email
+
+logger = logging.getLogger(__name__)
+
+
+def deliver_invitation(invitation, actor, request=None):
+    """Send a membership invite, preserving its token for safe retries."""
+    base = settings.FRONTEND_URL.rstrip('/')
+    path = getattr(settings, 'FRONTEND_INVITATION_PATH', '/invitations/accept').strip('/')
+    link = f"{base}/{path}?token={quote(invitation.token, safe='')}"
+    organization_name = invitation.organization.name
+    text = (
+        f"You have been invited to join {organization_name} on SynkUp as "
+        f"{invitation.invited_role.name}.\n\nAccept your invitation: {link}\n\n"
+        f"This link expires on {invitation.expires_at.isoformat()}."
+    )
+    html = (
+        f"<p>You have been invited to join {escape(organization_name)} on SynkUp "
+        f"as {escape(invitation.invited_role.name)}.</p>"
+        f'<p><a href="{escape(link, quote=True)}">Accept invitation</a></p>'
+        f"<p>This link expires on {escape(invitation.expires_at.isoformat())}.</p>"
+    )
+    try:
+        delivered = send_html_email(
+            f"Invitation to join {organization_name} on SynkUp",
+            invitation.invited_email, html, text,
+        )
+    except Exception:
+        logger.exception('Invitation email provider failed for invitation %s', invitation.pk)
+        delivered = False
+    invitation.delivery_status = 'sent' if delivered else 'failed'
+    invitation.delivery_error = None if delivered else 'Email provider did not accept the message.'
+    if delivered:
+        invitation.sent_at = timezone.now()
+    invitation.save(update_fields=['delivery_status', 'delivery_error', 'sent_at', 'updated_at'])
+    log_tenant_action(
+        organization=invitation.organization, actor_user=actor,
+        action='invitation.sent' if delivered else 'invitation.delivery_failed',
+        action_category='invitation', target_entity_type='invitation',
+        target_entity_id=invitation.pk, target_display=invitation.invited_email,
+        unit=invitation.invited_unit, audience=invitation.invited_audience,
+        result='success' if delivered else 'failed',
+        reason=invitation.delivery_error, request=request,
+    )
+    return delivered
+
+
+def resend_invitation(invitation, actor, request=None):
+    if invitation.purpose != Invitations.PURPOSE_MEMBERSHIP:
+        return {'error': 'This invitation cannot be resent here.'}, 400
+    if invitation.status != Invitations.STATUS_PENDING or invitation.is_expired:
+        return {'error': 'Only unexpired pending invitations can be resent.'}, 400
+    if not can_revoke_invitation(actor, invitation):
+        return {'error': 'You do not have permission to resend this invitation.'}, 403
+    if not deliver_invitation(invitation, actor, request=request):
+        return {'error': 'Invitation email could not be sent. The pending invitation can be retried.', 'invite_id': invitation.pk}, 502
+    return invitation, 200
 
 
 def expire_stale_invitations():
@@ -274,7 +335,8 @@ def create_invitation(inviter, validated_data, request=None):
         },
         metadata={"token_present": bool(invitation.token)},
     )
-
+    if not deliver_invitation(invitation, inviter, request=request):
+        return {'error': 'Invitation created, but the email could not be sent. Resend the pending invitation.', 'invite_id': invitation.pk}, 502
     return invitation, 201
 
 

@@ -4188,6 +4188,9 @@ class OrganizationOnboardingUnitSetupTests(APITestCase):
 @override_settings(MIDDLEWARE=TEST_MIDDLEWARE)
 class OrganizationOnboardingAdminInvitesTests(APITestCase):
     def setUp(self):
+        email_patch = patch('api.services.invitation_service.send_html_email', return_value=True)
+        self.email_sender = email_patch.start()
+        self.addCleanup(email_patch.stop)
         self.factory = APIRequestFactory()
         self.organization = Organizations.objects.create(
             name="Invites Org",
@@ -4439,6 +4442,30 @@ class OrganizationOnboardingAdminInvitesTests(APITestCase):
     def _detail_url(self, invite_id, organization=None):
         organization = organization or self.organization
         return f"/api/organizations/{organization.organization_id}/onboarding/admin-invites/{invite_id}/"
+
+    def test_delivery_failure_can_be_resent_without_duplicate(self):
+        self.email_sender.return_value = False
+        response = self._create_invite(self.super_admin, {
+            'invited_email': 'retry@example.com',
+            'invited_role_id': self.super_admin_role.id,
+        })
+        self.assertEqual(response.status_code, 502)
+        invitation = Invitations.objects.get(pk=response.data['details']['invite_id'])
+        self.assertEqual(invitation.delivery_status, 'failed')
+        token = invitation.token
+
+        self.email_sender.return_value = True
+        request = self.factory.post(self._detail_url(invitation.pk) + 'resend/', {}, format='json')
+        force_authenticate(request, user=self.super_admin)
+        resent = OrganizationOnboardingAdminInviteDetailView.as_view()(
+            request, organization_id=self.organization.pk, invite_id=invitation.pk,
+        )
+        self.assertEqual(resent.status_code, 200)
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.delivery_status, 'sent')
+        self.assertEqual(invitation.token, token)
+        self.assertEqual(Invitations.objects.filter(invited_email='retry@example.com').count(), 1)
+        self.assertIn(token, self.email_sender.call_args.args[3])
 
     def _roles_url(self, organization=None):
         organization = organization or self.organization
