@@ -14,6 +14,7 @@ from api.docs.onboarding_docs import (
     onboarding_admin_invites_docs,
     onboarding_admin_invites_create_docs,
     onboarding_admin_invites_delete_docs,
+    onboarding_admin_invites_resend_docs,
     onboarding_admin_invite_roles_docs,
     onboarding_admin_invites_skip_docs,
     onboarding_audiences_docs,
@@ -82,7 +83,7 @@ from api.services.onboarding_service import (
     sync_unit_setup_step,
 )
 from api.services.audit_service import log_tenant_action
-from api.services.invitation_service import create_invitation, revoke_invitation
+from api.services.invitation_service import create_invitation, revoke_invitation, resend_invitation
 from api.services.organization_service import build_unique_username, get_or_create_org_role
 from api.services.plan_enforcement_service import enforce_plan_limit_or_raise
 from api.services.tenant_context_service import require_tenant_context
@@ -1454,7 +1455,7 @@ class OrganizationOnboardingAdminInviteListCreateView(StandardizedErrorAPIView):
                     details={k: v for k, v in result.items() if k not in {"code", "message"}},
                 )
             message = result.get("error") or result.get("message") or "Invitation could not be created."
-            details = result if "error" not in result else {}
+            details = {k: v for k, v in result.items() if k != 'error'}
             return error_response(
                 "INVITATION_CREATE_FAILED",
                 message,
@@ -1513,6 +1514,31 @@ class OrganizationOnboardingAdminInviteRoleListView(StandardizedErrorAPIView):
 class OrganizationOnboardingAdminInviteDetailView(StandardizedErrorAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = InvitationSerializer
+
+    @onboarding_admin_invites_resend_docs
+    def post(self, request, organization_id, invite_id):
+        organization = require_tenant_context(
+            request, allow_platform=user_has_platform_role(request.user, {PLATFORM_SYSTEM_ADMIN}),
+        )
+        platform_denied = _platform_mutation_denied_response(
+            request=request, organization=organization,
+            action="Denied onboarding admin invite resend by platform admin",
+            target_entity_type="invitation",
+        )
+        if platform_denied:
+            return platform_denied
+        invitation = Invitations.objects.filter(
+            organization=organization, invite_id=invite_id,
+        ).select_related('organization', 'invited_role', 'invited_unit', 'invited_audience').first()
+        if invitation is None:
+            raise PermissionDenied("Requested invitation is outside the resolved organization scope.")
+        result, status_code = resend_invitation(invitation, request.user, request=request)
+        if isinstance(result, dict):
+            return error_response(
+                'INVITATION_RESEND_FAILED', result['error'], status_code=status_code,
+                details={k: v for k, v in result.items() if k != 'error'},
+            )
+        return Response(InvitationSerializer(result).data, status=status_code)
 
     @onboarding_admin_invites_delete_docs
     def delete(self, request, organization_id, invite_id):
