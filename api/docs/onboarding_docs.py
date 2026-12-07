@@ -557,12 +557,26 @@ onboarding_admin_invite_roles_docs = extend_schema(
 onboarding_admin_invites_create_docs = extend_schema(
     tags=["Onboarding"],
     summary="Create onboarding admin invite",
-    description="Creates a new admin invite for onboarding collaboration and returns the created invitation payload.",
+    description="Creates an admin invite and sends its acceptance link by email. A 502 means the invitation was saved but delivery failed; use the resend endpoint with the returned invite_id.",
     request=OnboardingAdminInviteSerializer,
     responses={
         201: InvitationSerializer,
         400: OpenApiResponse(description="Validation failed, scope blocked, or plan limits blocked the action"),
         403: OpenApiResponse(description="Access denied"),
+        502: OpenApiResponse(description="Invitation saved but email delivery failed"),
+    },
+)
+
+onboarding_admin_invites_resend_docs = extend_schema(
+    tags=["Onboarding"],
+    summary="Resend a pending admin invite",
+    description="Sends the existing invitation link again without creating a duplicate or changing its expiry.",
+    request=None,
+    responses={
+        200: InvitationSerializer,
+        400: OpenApiResponse(description="Invite is no longer pending or has expired"),
+        403: OpenApiResponse(description="Access denied"),
+        502: OpenApiResponse(description="Email delivery failed; the invitation remains pending"),
     },
 )
 

@@ -212,6 +212,11 @@ urlpatterns = [
         name='organization-onboarding-admin-invite-detail'
     ),
     path(
+        'organizations/<int:organization_id>/onboarding/admin-invites/<int:invite_id>/resend/',
+        views.OrganizationOnboardingAdminInviteDetailView.as_view(),
+        name='organization-onboarding-admin-invite-resend'
+    ),
+    path(
         'organizations/<int:organization_id>/onboarding/admin-invites/skip/',
         views.OrganizationOnboardingAdminInviteSkipView.as_view(),
         name='organization-onboarding-admin-invites-skip'
