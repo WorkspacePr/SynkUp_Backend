@@ -6,6 +6,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 
 from api.models import BillingWebhookEvent, Invoice, OrganizationPaymentMethod, Organizations, OrganizationSubscription, Plan
 from api.services.subscription_provider import get_billing_provider
+from api.services.trial_policy import access_plan
 
 
 UNSAFE_PAYMENT_KEYS = {'number', 'card_number', 'cvc', 'cvv', 'security_code', 'track_data'}
@@ -28,11 +29,12 @@ def get_subscription_overview(organization):
     subscription = OrganizationSubscription.objects.filter(organization=organization).select_related('plan', 'pending_plan').first()
     if not subscription:
         raise NotFound('Subscription not found for this tenant.')
-    plan = subscription.plan
+    plan = access_plan(subscription)
     active_users = organization.memberships.filter(is_active=True, membership_status='active').count()
     active_units = organization.units.filter(is_archived=False).count()
     cycle = subscription.billing_cycle
-    amount = plan.amount_yearly if cycle == 'annual' else plan.amount_monthly
+    amount = (Decimal('0') if subscription.status == 'trial' or not plan else
+              plan.amount_yearly if cycle == 'annual' else plan.amount_monthly)
     if subscription.status == 'trial':
         renewal = (
             subscription.trial_ends_at
@@ -48,6 +50,7 @@ def get_subscription_overview(organization):
         'billing_cycle': cycle,
         'renewal_or_expiry_date': renewal,
         'trial_ends_at': subscription.trial_ends_at,
+        'trial_started_at': subscription.trial_started_at,
         'grace_ends_at': subscription.grace_ends_at,
         'cancel_at_period_end': subscription.cancel_at_period_end,
         'amount': amount if plan else Decimal('0'),
@@ -60,6 +63,11 @@ def get_subscription_overview(organization):
         'entitlements': plan.entitlements if plan else {},
         'read_only': subscription_is_read_only(subscription),
         'enforcement_state': 'read_only' if subscription_is_read_only(subscription) else 'normal',
+        'limit_resolution': {
+            'users_over_by': max(0, active_users - plan.max_users_allowed) if plan and plan.max_users_allowed else 0,
+            'units_over_by': max(0, active_units - plan.max_units_allowed) if plan and plan.max_units_allowed else 0,
+            'message': 'If usage exceeds a paid limit, archive units or deactivate members, or contact support to upgrade. Existing data is retained; capacity-increasing writes are blocked.',
+        },
         'pending_change': {
             'plan': subscription.pending_plan_id,
             'billing_cycle': subscription.pending_billing_cycle,
@@ -88,9 +96,28 @@ def request_plan_change(organization, plan_id):
         plan = Plan.objects.get(plan__iexact=plan_id, is_active=True)
     except Plan.DoesNotExist as exc:
         raise ValidationError({'plan': 'Active plan not found.'}) from exc
+    if plan.plan not in {'basic', 'pro'}:
+        raise ValidationError({'plan': 'Contact sales for Enterprise.'})
+    validate_plan_capacity(organization, plan)
     subscription.pending_plan = plan
     subscription.save(update_fields=['pending_plan', 'updated_at'])
     return subscription
+
+
+def validate_plan_capacity(organization, plan):
+    """Resolve overage before charging; never delete data to fit a plan."""
+    from api.services.plan_enforcement_service import get_usage_counts, PlanEnforcementError, _build_error
+    usage = get_usage_counts(organization)
+    for resource, used, limit in (
+        ('users', usage['active_users'] + usage['pending_invites'], plan.max_users_allowed),
+        ('units', usage['active_units'], plan.max_units_allowed),
+    ):
+        if limit and used > limit:
+            raise PlanEnforcementError(_build_error(
+                code='plan_limit_reached', message=f'Reduce active {resource} to {limit} or select a larger plan before checkout.',
+                reason=f'{resource}_limit', current_usage=used, limit=limit,
+                suggested_action='During trial, archive units, deactivate members or revoke pending invitations; otherwise contact support or select a larger plan.',
+            ))
 
 
 def request_cycle_change(organization, billing_cycle):
@@ -139,6 +166,8 @@ def process_webhook(raw_body, signature):
         )
     elif event_type == 'subscription.status_changed' and organization:
         status = data.get('status')
+        if status in {'active', 'trial'}:
+            raise ValidationError('Access activation requires verified Paystack payment.')
         valid = {choice[0] for choice in OrganizationSubscription.STATUS_CHOICES}
         if status in valid:
             OrganizationSubscription.objects.filter(organization=organization).update(status=status)

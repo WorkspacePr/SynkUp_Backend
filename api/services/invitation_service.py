@@ -38,6 +38,11 @@ from api.services.plan_enforcement_service import (
     enforce_plan_limit_or_raise,
 )
 from api.utils.emailing import send_html_email
+from rest_framework.exceptions import ValidationError
+from api.services.user_access_service import (
+    lock_invitation_organization, provision_invitation_membership,
+    issue_directory_invitation, sync_linked_invitation_status,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -84,24 +89,37 @@ def deliver_invitation(invitation, actor, request=None):
     return delivered
 
 
+@transaction.atomic
 def resend_invitation(invitation, actor, request=None):
+    lock_invitation_organization(invitation.organization_id)
+    invitation.refresh_from_db()
     if invitation.purpose != Invitations.PURPOSE_MEMBERSHIP:
         return {'error': 'This invitation cannot be resent here.'}, 400
     if invitation.status != Invitations.STATUS_PENDING or invitation.is_expired:
         return {'error': 'Only unexpired pending invitations can be resent.'}, 400
     if not can_revoke_invitation(actor, invitation):
         return {'error': 'You do not have permission to resend this invitation.'}, 403
+    invitation.token = secrets.token_urlsafe(32)
+    invitation.save(update_fields=["token", "updated_at"])
     if not deliver_invitation(invitation, actor, request=request):
         return {'error': 'Invitation email could not be sent. The pending invitation can be retried.', 'invite_id': invitation.pk}, 502
     return invitation, 200
 
 
-def expire_stale_invitations():
-    now = timezone.now()
-    return Invitations.objects.filter(
-        status=Invitations.STATUS_PENDING,
-        expires_at__lte=now
-    ).update(status=Invitations.STATUS_EXPIRED)
+def expire_stale_invitations(organization=None):
+    queryset = Invitations.objects.filter(status=Invitations.STATUS_PENDING, expires_at__lte=timezone.now())
+    if organization is not None:
+        queryset = queryset.filter(organization=organization)
+    count = 0
+    for organization_id in queryset.order_by().values_list("organization_id", flat=True).distinct():
+        with transaction.atomic():
+            lock_invitation_organization(organization_id)
+            for invitation in queryset.filter(organization_id=organization_id).select_related("provisioned_membership"):
+                if Invitations.objects.filter(pk=invitation.pk, status=Invitations.STATUS_PENDING, expires_at__lte=timezone.now()).update(status=Invitations.STATUS_EXPIRED):
+                    invitation.status = Invitations.STATUS_EXPIRED
+                    sync_linked_invitation_status(invitation)
+                    count += 1
+    return count
 
 
 def get_user_invitation_queryset(user):
@@ -159,6 +177,12 @@ def _resolve_invitation_targets(data):
 
 
 def _validate_inviter_scope(inviter, organization, invited_role, invited_unit, invited_audience):
+    if invited_role.name not in {TENANT_SUPER_ADMIN, TENANT_UNIT_ADMIN, TENANT_AUDIENCE_ADMIN, TENANT_READ_ONLY_ADMIN, TENANT_MEMBER}:
+        return {"invited_role_id": "Unsupported invitation role."}, 400
+    if invited_unit and invited_unit.is_archived:
+        return {"invited_unit_id": "Unit is archived."}, 400
+    if invited_audience and (invited_audience.is_archived or not invited_audience.is_active):
+        return {"invited_audience_id": "Audience is inactive."}, 400
     if invited_role.organization_id != organization.organization_id:
         return {"invited_role_id": "Invited role must belong to the same organization."}, 400
 
@@ -237,6 +261,8 @@ def create_invitation(inviter, validated_data, request=None):
     if lookup_error:
         return lookup_error, 400
 
+    lock_invitation_organization(organization.pk)
+    expire_stale_invitations(organization=organization)
     error, status_code = _validate_inviter_scope(
         inviter,
         organization,
@@ -296,17 +322,23 @@ def create_invitation(inviter, validated_data, request=None):
         )
         return {"invited_email": "A pending invitation already exists for this email in this organization."}, 400
 
-    invitation = Invitations.objects.create(
-        organization=organization,
-        invited_email=invited_email,
-        invited_by=inviter,
-        invited_role=invited_role,
-        invited_unit=invited_unit,
-        invited_audience=invited_audience,
-        token=secrets.token_urlsafe(32),
-        status=Invitations.STATUS_PENDING,
-        expires_at=timezone.now() + timedelta(days=validated_data.get('expires_in_days', 7)),
-    )
+    try:
+        with transaction.atomic():
+            membership = provision_invitation_membership(
+                organization, invited_email, invited_role, invited_unit, inviter,
+            )
+            if membership.membership_status != "pending" or membership.access_status in {"active", "disabled"}:
+                return {"invited_email": "This user already has a directory membership; manage it in Users."}, 400
+            membership.contact_email = invited_email
+            membership.access_status = "pending_invitation" if membership.user.has_usable_password() else "pending_setup"
+            membership.save(update_fields=["contact_email", "access_status"])
+            invitation = issue_directory_invitation(
+                membership, inviter, role=invited_role, unit=invited_unit,
+                audience=invited_audience, purpose=Invitations.PURPOSE_MEMBERSHIP,
+                ttl=timedelta(days=validated_data.get("expires_in_days", 7)),
+            )
+    except ValidationError as exc:
+        return exc.detail, 400
 
     ActivityLogs.objects.create(
         user=inviter,
@@ -362,9 +394,13 @@ def _build_user_from_invitation(invitation, validated_data):
                     "password": "Password and password_confirm are required to set up this account."
                 }
             existing_user.set_password(password)
+            if not existing_user.first_name and not existing_user.organization_memberships.exclude(membership_status="pending").exists():
+                existing_user.first_name = validated_data.get("first_name") or None
+            if not existing_user.last_name and not existing_user.organization_memberships.exclude(membership_status="pending").exists():
+                existing_user.last_name = validated_data.get("last_name") or None
             existing_user.is_verified = True
             existing_user.save(update_fields=[
-                'password', 'password_changed_at', 'is_verified', 'updated_at',
+                'password', 'password_changed_at', 'is_verified', 'updated_at', 'first_name', 'last_name',
             ])
         return existing_user, None
 
@@ -413,7 +449,10 @@ def _build_accept_invitation_success_payload(invitation, user, *, created_user, 
 
 @transaction.atomic
 def accept_invitation(token, validated_data, acting_user=None, request=None):
-    invitation = get_invitation_by_token(token)
+    invitation = Invitations.objects.filter(token=token).first()
+    if invitation:
+        lock_invitation_organization(invitation.organization_id)
+        invitation = Invitations.objects.filter(token=token).first()
     if not invitation:
         return {"error": "Invitation not found."}, 404
 
@@ -433,30 +472,11 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
             request=request,
         )
         return {"error": "Invitation has been revoked."}, 400
-    if invitation.status == Invitations.STATUS_EXPIRED or invitation.is_expired:
-        newly_expired = invitation.status == Invitations.STATUS_PENDING
+    if invitation.status == Invitations.STATUS_EXPIRED or (invitation.status == Invitations.STATUS_PENDING and invitation.is_expired):
         if invitation.status == Invitations.STATUS_PENDING:
             invitation.status = Invitations.STATUS_EXPIRED
             invitation.save(update_fields=['status', 'updated_at'])
-        if (
-            invitation.purpose == Invitations.PURPOSE_USER_ACCESS
-            and invitation.provisioned_membership_id
-        ):
-            invitation.provisioned_membership.access_status = "invitation_expired"
-            invitation.provisioned_membership.save(update_fields=["access_status"])
-            if newly_expired:
-                log_tenant_action(
-                    organization=invitation.organization,
-                    action="user.invitation_expired",
-                    action_category="user_access",
-                    target_entity_type="user",
-                    target_entity_id=invitation.provisioned_membership.user_id,
-                    target_display=invitation.provisioned_membership.display_name,
-                    unit=invitation.provisioned_membership.unit,
-                    result="success",
-                    request=request,
-                    metadata={"invitation_id": invitation.invite_id},
-                )
+        sync_linked_invitation_status(invitation)
         log_tenant_action(
             organization=invitation.organization,
             actor_user=acting_user if getattr(acting_user, "is_authenticated", False) else None,
@@ -473,6 +493,8 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
         )
         return {"error": "Invitation has expired."}, 400
     if invitation.status == Invitations.STATUS_ACCEPTED:
+        if acting_user and acting_user.is_authenticated and acting_user.email.lower() != invitation.invited_email.lower():
+            return {"error": "This invitation does not match the authenticated user."}, 403
         existing_user = Users.objects.filter(email__iexact=invitation.invited_email).first()
         if existing_user is not None:
             return _build_accept_invitation_success_payload(
@@ -502,19 +524,36 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
         )
         return {"error": "This invitation does not match the authenticated user."}, 403
 
-    user, error = _build_user_from_invitation(invitation, validated_data)
-    if error:
-        return error, 400
-    if invitation.purpose == Invitations.PURPOSE_USER_ACCESS and not user.is_verified:
-        user.is_verified = True
-        user.save(update_fields=['is_verified', 'updated_at'])
-
-    now = timezone.now()
+    matches = list(Users.objects.select_for_update().filter(email__iexact=invitation.invited_email)[:2])
+    if len(matches) > 1:
+        return {"error": "Ambiguous account identity."}, 400
+    user = matches[0] if matches else None
     existing_membership = OrganizationUsers.objects.filter(
-        organization=invitation.organization,
-        user=user,
-    ).first()
-    if not existing_membership:
+        organization=invitation.organization, user=user,
+    ).first() if user else None
+    if existing_membership and (
+        existing_membership.access_status == "disabled"
+        or existing_membership.membership_status in {"removed", "suspended"}
+    ):
+        return {"error": "The directory membership is not eligible for invitation acceptance."}, 400
+    if invitation.provisioned_membership_id and (
+        not existing_membership or existing_membership.pk != invitation.provisioned_membership_id
+        or (existing_membership.contact_email or "").lower() != invitation.invited_email.lower()
+    ):
+        return {"error": "Invitation no longer matches an eligible directory record."}, 400
+    if Invitations.objects.filter(
+        organization=invitation.organization, invited_email__iexact=invitation.invited_email,
+        status=Invitations.STATUS_PENDING, expires_at__gt=timezone.now(),
+    ).exclude(pk=invitation.pk).exists():
+        return {"error": "Multiple live invitations exist; ask your administrator to reconcile them."}, 400
+    if invitation.purpose == Invitations.PURPOSE_MEMBERSHIP and (
+        not invitation.invited_role or invitation.invited_role.organization_id != invitation.organization_id
+        or (invitation.invited_unit and invitation.invited_unit.is_archived)
+        or (invitation.invited_audience and (invitation.invited_audience.is_archived or not invitation.invited_audience.is_active))
+    ):
+        return {"error": "The invitation scope is no longer eligible."}, 400
+    now = timezone.now()
+    if not existing_membership or not existing_membership.is_active or existing_membership.membership_status != 'active':
         try:
             enforce_plan_limit_or_raise(
                 invitation.organization,
@@ -525,9 +564,24 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
             )
         except PlanEnforcementError as exc:
             return exc.detail, exc.status_code
+    elif invitation.purpose != Invitations.PURPOSE_USER_ACCESS:
+        if existing_membership.access_status == "active":
+            return {"error": "An independently active membership must be managed through Users."}, 400
+        # Account/password setup for an already active member is recovery.
+        # Ordinary role/scope invitations still require operational write access.
+        from api.services.plan_enforcement_service import check_subscription_can_write
+        allowed, error = check_subscription_can_write(invitation.organization, 'accept_invitation')
+        if not allowed:
+            return error, 403
+    user, error = _build_user_from_invitation(invitation, validated_data)
+    if error:
+        return error, 400
     membership_defaults = {
         'unit': invitation.invited_unit,
         'membership_status': 'active',
+        'is_active': True,
+        'access_status': 'active',
+        'contact_email': invitation.invited_email,
         'membership_type': 'admin' if invitation.invited_role.name != TENANT_MEMBER else 'member',
         'invited_at': invitation.created_at,
         'accepted_at': now,
@@ -558,6 +612,8 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
     if not created and invitation.purpose != Invitations.PURPOSE_USER_ACCESS:
         membership.unit = invitation.invited_unit
         membership.membership_status = 'active'
+        membership.is_active = True
+        membership.access_status = 'active'
         membership.membership_type = membership_defaults['membership_type']
         membership.accepted_at = now
         membership.joined_at = membership.joined_at or now
@@ -568,9 +624,9 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
         membership.is_primary_admin = membership.is_primary_admin and membership.membership_status == 'active'
         membership.save()
 
-    if invitation.purpose == Invitations.PURPOSE_USER_ACCESS:
+    if membership:
         membership.display_name = membership.display_name or (
-            f"{user.first_name or ''} {user.last_name or ''}".strip() or user.username
+            f"{user.first_name or ''} {user.last_name or ''}".strip() or None
         )
         membership.contact_email = membership.contact_email or invitation.invited_email
         membership.access_status = "active"
@@ -579,7 +635,7 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
         ])
 
     if invitation.purpose != Invitations.PURPOSE_USER_ACCESS:
-        OrganizationUserRole.objects.update_or_create(
+        OrganizationUserRole.objects.get_or_create(
             organization=invitation.organization,
             user=user,
             role=invitation.invited_role,
@@ -588,9 +644,14 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
             defaults={}
         )
 
+    invitation.provisioned_membership = membership
+    if invitation.invited_audience_id and invitation.purpose == Invitations.PURPOSE_MEMBERSHIP:
+        from api.models import AudienceMember
+        AudienceMember.objects.get_or_create(user=user, audience=invitation.invited_audience,
+                                              defaults={"is_active": True})
     invitation.status = Invitations.STATUS_ACCEPTED
     invitation.accepted_at = now
-    invitation.save(update_fields=['status', 'accepted_at', 'updated_at'])
+    invitation.save(update_fields=['status', 'accepted_at', 'updated_at', 'provisioned_membership'])
 
     ActivityLogs.objects.create(
         user=user,
@@ -659,7 +720,10 @@ def accept_invitation(token, validated_data, acting_user=None, request=None):
 
 @transaction.atomic
 def decline_invitation(token, acting_user=None):
-    invitation = get_invitation_by_token(token)
+    invitation = Invitations.objects.filter(token=token).first()
+    if invitation:
+        lock_invitation_organization(invitation.organization_id)
+        invitation = Invitations.objects.filter(token=token).first()
     if not invitation:
         return {"error": "Invitation not found."}, 404
 
@@ -668,10 +732,11 @@ def decline_invitation(token, acting_user=None):
 
     if invitation.status == Invitations.STATUS_REVOKED:
         return {"error": "Invitation has been revoked."}, 400
-    if invitation.status == Invitations.STATUS_EXPIRED or invitation.is_expired:
+    if invitation.status == Invitations.STATUS_EXPIRED or (invitation.status == Invitations.STATUS_PENDING and invitation.is_expired):
         if invitation.status == Invitations.STATUS_PENDING:
             invitation.status = Invitations.STATUS_EXPIRED
             invitation.save(update_fields=['status', 'updated_at'])
+        sync_linked_invitation_status(invitation)
         return {"error": "Invitation has expired."}, 400
     if invitation.status != Invitations.STATUS_PENDING:
         return {"error": f"Invitation is already {invitation.status}."}, 400
@@ -679,42 +744,22 @@ def decline_invitation(token, acting_user=None):
     invitation.status = Invitations.STATUS_DECLINED
     invitation.declined_at = timezone.now()
     invitation.save(update_fields=['status', 'declined_at', 'updated_at'])
+    sync_linked_invitation_status(invitation)
     return {"message": "Invitation declined successfully"}, 200
 
 
 def can_revoke_invitation(user, invitation):
-    organization = invitation.organization
-    membership = get_active_membership(user, organization=organization)
-
-    if getattr(membership, "is_primary_admin", False):
-        return True
-
-    if user_has_organization_role(user, organization, {TENANT_SUPER_ADMIN}):
-        return True
-
-    if invitation.invited_unit and user_has_organization_role(
-        user,
-        organization,
-        {TENANT_UNIT_ADMIN},
-        unit=invitation.invited_unit
-    ):
-        return True
-
-    if invitation.invited_audience and user_has_organization_role(
-        user,
-        organization,
-        {TENANT_AUDIENCE_ADMIN},
-        unit=invitation.invited_unit,
-        audience=invitation.invited_audience
-    ):
-        return True
-
-    return invitation.invited_by_id == getattr(user, 'user_id', None)
+    error, _ = _validate_inviter_scope(
+        user, invitation.organization, invitation.invited_role,
+        invitation.invited_unit, invitation.invited_audience,
+    )
+    return error is None
 
 
 @transaction.atomic
 def revoke_invitation(invitation, revoked_by, request=None):
-    expire_stale_invitations()
+    lock_invitation_organization(invitation.organization_id)
+    invitation.refresh_from_db()
 
     if invitation.status != Invitations.STATUS_PENDING:
         return {"error": f"Only pending invitations can be revoked. Current status: {invitation.status}."}, 400
@@ -722,6 +767,7 @@ def revoke_invitation(invitation, revoked_by, request=None):
     if invitation.is_expired:
         invitation.status = Invitations.STATUS_EXPIRED
         invitation.save(update_fields=['status', 'updated_at'])
+        sync_linked_invitation_status(invitation)
         return {"error": "Invitation has already expired."}, 400
 
     if not can_revoke_invitation(revoked_by, invitation):
@@ -745,6 +791,7 @@ def revoke_invitation(invitation, revoked_by, request=None):
     invitation.revoked_at = timezone.now()
     invitation.revoked_by = revoked_by
     invitation.save(update_fields=['status', 'revoked_at', 'revoked_by', 'updated_at'])
+    sync_linked_invitation_status(invitation)
 
     ActivityLogs.objects.create(
         user=revoked_by,

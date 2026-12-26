@@ -759,6 +759,7 @@ class OrganizationSubscription(models.Model):
     grace_ends_at = models.DateTimeField(null=True, blank=True)
     provider_subscription_code = models.CharField(max_length=100, null=True, blank=True, unique=True)
     provider_customer_code = models.CharField(max_length=100, null=True, blank=True)
+    retired_provider_subscription_codes = models.JSONField(default=list, blank=True)
     cancel_at_period_end = models.BooleanField(default=False)
     expires_at = models.DateTimeField(null=True, blank=True)
     pending_plan = models.ForeignKey(
@@ -769,6 +770,7 @@ class OrganizationSubscription(models.Model):
         max_length=20, choices=BILLING_CYCLE_CHOICES, null=True, blank=True
     )
 
+    trial_started_at = models.DateTimeField(null=True, blank=True)
     trial_ends_at = models.DateTimeField(null=True, blank=True)
     next_billing_date = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True)

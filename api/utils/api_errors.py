@@ -127,6 +127,7 @@ def api_exception_response(exc, request=None):
                 normalized_detail["message"],
                 status_code=getattr(exc, "status_code", status.HTTP_400_BAD_REQUEST),
                 details=details,
+                extra={"subscription_url": normalized_detail["subscription_url"]} if "subscription_url" in normalized_detail else None,
                 request=request,
             )
 

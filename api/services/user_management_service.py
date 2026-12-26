@@ -1,11 +1,12 @@
 import uuid
 
-from django.db.models import Q
+from django.db.models import Q, OuterRef, Subquery
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from api.models import (
     AudienceMember,
+    Invitations,
     OrganizationAudience,
     OrganizationUserIdentifier,
     OrganizationUserRole,
@@ -83,7 +84,11 @@ def get_actor_scope(user, organization):
 
 
 def visible_memberships(user, organization):
-    queryset = OrganizationUsers.objects.filter(organization=organization)
+    latest = Invitations.objects.filter(provisioned_membership_id=OuterRef("pk")).order_by("-created_at", "-pk")
+    queryset = OrganizationUsers.objects.filter(organization=organization).annotate(
+        directory_invite_role=Subquery(latest.values("invited_role__name")[:1]),
+        directory_invite_audience=Subquery(latest.values("invited_audience_id")[:1]),
+    )
     scope = get_actor_scope(user, organization)
     if scope["is_super_admin"]:
         return queryset
@@ -95,6 +100,7 @@ def visible_memberships(user, organization):
             user__audiencemember__audience_id__in=scope["audience_ids"],
             user__audiencemember__is_active=True,
         )
+        filters |= Q(membership_status="pending", directory_invite_audience__in=scope["audience_ids"])
     if not filters:
         return queryset.none()
     return queryset.filter(filters).distinct()
@@ -171,6 +177,10 @@ def membership_role_names(membership):
 
 
 def primary_role(membership):
+    if membership.membership_status == "pending":
+        invitation = membership.access_invitations.select_related("invited_role").order_by("-created_at", "-pk").first()
+        if invitation and invitation.invited_role:
+            return invitation.invited_role.name
     roles = membership_role_names(membership)
     for role in (TENANT_SUPER_ADMIN, TENANT_UNIT_ADMIN, TENANT_AUDIENCE_ADMIN):
         if role in roles:

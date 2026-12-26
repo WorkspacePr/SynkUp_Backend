@@ -30,6 +30,7 @@ class SubscriptionBillingAPITests(APITestCase):
         self.member = Users.objects.create(email='member@example.com', username='member', password='!')
         for user in (self.admin, self.member):
             OrganizationUsers.objects.create(organization=self.org, user=user, membership_status='active', access_status='active', is_active=True)
+        OrganizationUsers.objects.filter(organization=self.org, user=self.admin).update(is_primary_admin=True)
         role = OrganizationRole.objects.create(organization=self.org, name='Super Admin')
         OrganizationUserRole.objects.create(organization=self.org, user=self.admin, role=role)
         self.authenticate(self.admin, self.org)
@@ -47,6 +48,15 @@ class SubscriptionBillingAPITests(APITestCase):
         self.assertFalse(response.data['read_only'])
         self.authenticate(self.member, self.org)
         self.assertEqual(self.client.get('/api/subscription/').status_code, 403)
+
+    def test_catalog_is_public_even_with_stale_bearer_token(self):
+        for authorization in ('', 'Bearer expired-or-invalid-token'):
+            self.client.credentials(HTTP_AUTHORIZATION=authorization)
+            response = self.client.get('/api/subscription/plans/')
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertIn('basic', [plan['id'] for plan in response.data['results']])
+            self.assertNotIn('usage', response.data)
+        self.assertEqual(self.client.get('/api/subscription/').status_code, 401)
 
     def test_trial_end_is_exposed_and_used_as_effective_expiry(self):
         trial_end = timezone.now() + timedelta(days=14)

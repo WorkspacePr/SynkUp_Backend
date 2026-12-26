@@ -43,7 +43,7 @@ from api.serializers import (
 )
 from api.services.audit_service import log_tenant_action
 from api.services.organization_service import get_or_create_org_role
-from api.services.plan_enforcement_service import enforce_plan_limit_or_raise
+from api.services.plan_enforcement_service import enforce_plan_limit_or_raise, PlanEnforcementError
 from api.services.tenant_context_service import require_tenant_context
 from api.services.unit_management_service import (
     AUDIENCE_SORT_FIELDS,
@@ -399,12 +399,13 @@ class UnitViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         organization = self._ensure_super_admin(action_label="unit creation")
-        enforce_plan_limit_or_raise(
-            organization,
-            "create_unit",
-            user=request.user,
-            request=request,
-        )
+        try:
+            enforce_plan_limit_or_raise(
+                organization, "create_unit", user=request.user, request=request,
+            )
+        except PlanEnforcementError as exc:
+            # No mutation has occurred; keep the denial audit outside rollback.
+            return Response(exc.detail, status=exc.status_code)
         serializer = UnitCreateUpdateSerializer(
             data=request.data,
             context={"organization": organization, "request": request},

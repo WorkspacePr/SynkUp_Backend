@@ -29,6 +29,7 @@ from ..docs.subscription_docs import (
 
 class OrganizationSubscriptionViewSet(viewsets.ModelViewSet):
 
+    http_method_names = ["get", "post", "head", "options"]
     serializer_class = OrganizationSubscriptionSerializer
     permission_classes = [IsAuthenticated, IsTenantSuperAdmin]
     queryset = OrganizationSubscription.objects.all()

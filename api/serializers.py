@@ -1765,6 +1765,7 @@ class ActivityLogSerializer(serializers.ModelSerializer):
 
 
 class InvitationSerializer(serializers.ModelSerializer):
+    user_id = serializers.IntegerField(source="provisioned_membership.user_id", read_only=True, allow_null=True)
     organization_name = serializers.CharField(
         source='organization.name', read_only=True)
     invited_by_username = serializers.CharField(

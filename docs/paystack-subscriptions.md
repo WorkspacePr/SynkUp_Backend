@@ -12,7 +12,15 @@ Register `https://<reachable-backend>/api/subscription/webhooks/paystack/` as th
 
 Responses to expired writes carry `403` and `code=trial_expired` or `subscription_expired`, plus `subscription_url=/dashboard/subscription`. Limit failures carry `plan_limit_reached`, and excluded modules carry `feature_not_in_plan`. Billing and account recovery routes remain available during expiry. Existing member attendance is blocked in read-only mode. Failed renewals allow writes until the paid-through date plus `SUBSCRIPTION_GRACE_DAYS` (default 3). Non-renewal preserves the current paid period and blocks writes afterward.
 
-Enterprise checkout remains unavailable until pricing and plan codes are configured. Upgrades during an active paid period remain scheduled; there is no proration or provider plan switch in this release. Do not represent a pending change as already active.
+Enterprise remains contact-only, even if a price or plan code exists. Upgrades during an active paid period remain scheduled; there is no proration or provider plan switch in this release. Do not represent a pending change as already active. See [trial policy and response examples](subscription-billing-api.md).
+
+Early conversion starts at verified `paid_at`, with one or twelve calendar months of paid access. A scheduling event alone never extends paid access. Renewals verify reference, amount, currency, provider customer and plan; duplicate charges/events are idempotent. Failures for already-paid invoices cannot reintroduce grace. Retired provider subscription codes cannot mutate replacement subscriptions.
+
+An unresolved pending checkout blocks another checkout until verification or `reconcile_paystack` establishes its outcome; local expiry alone is not proof that the hosted link cannot charge. Definitive failed/abandoned provider results release the checkout. Payments made after the local checkout validity window require support reconciliation rather than automatic activation. Do not advise another payment while an old charge is unresolved.
+
+For existing paid subscriptions, local cancellation first disables renewal through Paystack and preserves paid-through access. Replacement checkout requires both expiry of the local paid period and provider confirmation that the old subscription is cancelled, complete or non-renewing. An old active/attention subscription uses payment-method recovery/support rather than starting a conflicting recurring charge.
+
+General writes retain the existing configured renewal grace period. Existing session creation/actions and attendance check-in remain restricted to active paid or live trial access during grace, as defined by the session service.
 
 Only a confirmed reusable authorization from a verified transaction or the provider's updated subscription is displayed as a payment method. Invoice downloads stream a trusted Paystack PDF when available; for a paid Paystack invoice without a provider PDF, SynkUp renders a payment record from persisted invoice fields. It does not invent tax or company-registration details. Unpaid invoices without a provider PDF return 404.
 
@@ -26,4 +34,6 @@ Use `python manage.py backfill_subscription_trials` to preview missing trial dat
 
 ## Staging verification
 
-Apply migration 0037, configure test keys and plans, then run a hosted checkout, callback verification, initial `subscription.create`/`charge.success`, and a full renewal or failure cycle. Inspect unmatched webhook events and check the invoice and entitlement rows. Configure live keys, codes and webhook only after confirming prices, grace policy, support and refund process.
+Apply all migrations through 0039, configure test keys and plans, then run a hosted checkout, callback verification, initial `subscription.create`/`charge.success` in both event orders, and a full renewal or failure cycle. Inspect unmatched webhook events and check invoice, entitlement and timestamp rows. Confirm cancellation and replacement recovery with the provider. Configure live keys, codes and webhook only after confirming prices, grace policy, support and refund process. PostgreSQL concurrency tests require a PostgreSQL test database; SQLite skips real row-lock tests.
+
+Provider references: [subscription API](https://paystack.com/docs/api/subscription/) and [subscription lifecycle](https://paystack.com/docs/payments/subscriptions/).

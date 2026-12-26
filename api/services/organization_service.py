@@ -31,28 +31,17 @@ from api.models import (
     Users
 )
 from api.services.registration_verification_service import consume_registration_verification_token
+from api.services.trial_policy import TRIAL_DAYS
 
 
 def get_free_trial_plan():
-    """
-    Returns the active Free Trial/default trial plan for public onboarding.
-    Preference order:
-    - free trial variants
-    - free variants
-    """
-    preferred_names = [
-        "free trial",
-        "free_trial",
-        "free-trial",
-        "free",
-    ]
-
-    for candidate in preferred_names:
-        plan = Plan.objects.filter(plan=candidate, is_active=True).first()
-        if plan:
-            return plan
-
-    return None
+    from api.services.trial_policy import TRIAL_USERS, TRIAL_UNITS, TRIAL_ENTITLEMENTS
+    plan, _ = Plan.objects.get_or_create(plan='free_trial', defaults={
+        'amount_monthly': 0, 'amount_yearly': 0, 'max_users_allowed': TRIAL_USERS,
+        'max_units_allowed': TRIAL_UNITS, 'feature_tier': 'trial',
+        'entitlements': TRIAL_ENTITLEMENTS, 'is_active': True,
+    })
+    return plan
 
 
 def resolve_default_plan():
@@ -72,6 +61,12 @@ def resolve_default_plan():
 
 def sync_organization_modules_from_plan(organization, plan_obj):
     if not organization or not plan_obj:
+        return
+    if plan_obj.plan == 'free_trial':
+        from api.models import Modules
+        from api.services.trial_policy import TRIAL_MODULES
+        for module in Modules.objects.filter(module_name__in=TRIAL_MODULES):
+            OrganizationModules.objects.get_or_create(organization=organization, module=module)
         return
 
     plan_modules = PlanModule.objects.filter(
@@ -320,7 +315,7 @@ def create_organization(
     admin_last_name = data["last_name"]
     admin_email = data["email"]
     admin_password = data["password"]
-    plan_obj = force_plan_obj or data.get("plan_obj") or resolve_default_plan()
+    plan_obj = get_free_trial_plan()
     if not plan_obj:
         raise ValidationError({
             "plan": "No active plan is available. Please create and activate a plan first."
@@ -345,8 +340,9 @@ def create_organization(
     subscription = OrganizationSubscription.objects.create(
         organization=organization,
         plan=plan_obj,
-        status=subscription_status,
-        trial_ends_at=now + timezone.timedelta(days=14)
+        status="trial",
+        trial_started_at=now,
+        trial_ends_at=now + timezone.timedelta(days=TRIAL_DAYS)
     )
     sync_organization_modules_from_plan(organization, plan_obj)
 
@@ -436,22 +432,8 @@ def update_organization(serializer, org, user):
     org.city = data.get("city", org.city)
     org.save()
 
-    plan_obj = data.get("plan_obj") or resolve_default_plan()
-    subscription_defaults = {
-        "status": "active",
-        "trial_ends_at": timezone.now() + timezone.timedelta(days=14),
-        "plan": plan_obj,
-    }
-
-    subscription, _ = OrganizationSubscription.objects.get_or_create(
-        organization=org,
-        defaults=subscription_defaults
-    )
-
-    if plan_obj and subscription.plan != plan_obj:
-        subscription.plan = plan_obj
-        subscription.save(update_fields=["plan"])
-        sync_organization_modules_from_plan(org, plan_obj)
+    # Profile changes cannot create a trial or grant paid entitlements.
+    subscription = OrganizationSubscription.objects.filter(organization=org).first()
 
     primary_admin = OrganizationUsers.objects.filter(
         organization=org,

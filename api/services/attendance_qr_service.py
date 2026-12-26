@@ -80,6 +80,8 @@ def fingerprint(token): return hashlib.sha256((token or '').encode()).hexdigest(
 
 @transaction.atomic
 def check_in(request, token):
+    # Check-in is an operational write, including through the mobile API.
+    enforce_plan_limit_or_raise(request.organization, 'scan_attendance_record', user=request.user, request=request)
     payload = decode_qr(token)
     if str(request.organization.organization_id) != str(payload.get('tenant_id')): raise SessionAPIError('QR_INVALID', 'The QR code is invalid.', 400)
     try: session = AttendanceSession.objects.select_for_update().select_related('audience','unit').get(pk=payload['session_id'], organization=request.organization)

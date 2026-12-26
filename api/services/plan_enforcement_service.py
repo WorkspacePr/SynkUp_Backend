@@ -1,4 +1,5 @@
 from django.utils import timezone
+from django.db import connection
 from rest_framework.exceptions import APIException
 
 from api.models import (
@@ -11,6 +12,7 @@ from api.models import (
     Unit,
 )
 from api.services.audit_service import log_tenant_action
+from api.services.trial_policy import access_plan, TRIAL_MODULES
 
 
 WRITE_ALLOWED_SUBSCRIPTION_STATUSES = {"active", "trial", "grace"}
@@ -68,10 +70,11 @@ def _effective_subscription_status(subscription):
             return "grace"
         return "subscription_expired"
 
-    if status == "trial" and subscription.trial_ends_at and subscription.trial_ends_at < timezone.now():
-        return "trial_expired"
+    if status == "trial":
+        return 'trial' if subscription.trial_ends_at and subscription.trial_ends_at > timezone.now() else 'trial_expired'
 
-    if subscription.expires_at and subscription.expires_at < timezone.now():
+    paid_end = subscription.expires_at or subscription.current_period_ends_at or subscription.next_billing_date
+    if paid_end and paid_end <= timezone.now():
         if subscription.grace_ends_at and subscription.grace_ends_at > timezone.now() and not subscription.cancel_at_period_end:
             return "grace"
         return "subscription_expired"
@@ -167,7 +170,8 @@ def get_active_subscription(organization):
 
 def get_plan_limits(organization):
     subscription = get_active_subscription(organization)
-    if not subscription or not subscription.plan:
+    plan = access_plan(subscription)
+    if not plan:
         return {
             "subscription_status": _effective_subscription_status(subscription),
             "plan": None,
@@ -178,10 +182,10 @@ def get_plan_limits(organization):
 
     return {
         "subscription_status": _effective_subscription_status(subscription),
-        "plan": subscription.plan,
-        "max_users_allowed": subscription.plan.max_users_allowed,
-        "max_units_allowed": subscription.plan.max_units_allowed,
-        "modules": list(
+        "plan": plan,
+        "max_users_allowed": plan.max_users_allowed,
+        "max_units_allowed": plan.max_units_allowed,
+        "modules": sorted(TRIAL_MODULES) if subscription.status == 'trial' else list(
             subscription.plan.modules.order_by("module_name").values_list("module_name", flat=True)
         ),
     }
@@ -198,7 +202,9 @@ def get_usage_counts(organization):
             organization=organization,
             status=Invitations.STATUS_PENDING,
             expires_at__gt=timezone.now(),
-        ).count(),
+        ).exclude(invited_email__in=OrganizationUsers.objects.filter(
+            organization=organization, membership_status='active', is_active=True,
+        ).values('user__email')).count(),
         "active_units": Unit.objects.filter(
             organization=organization,
             is_archived=False,
@@ -312,7 +318,12 @@ def _check_module_prerequisites(organization, module_code_or_name):
 
     subscription = get_active_subscription(organization)
     plan = getattr(subscription, "plan", None)
-    in_plan = bool(plan and PlanModule.objects.filter(plan=plan, module=module).exists())
+    feature = {'Attendance': 'attendance', 'Reports': 'reports', 'Notifications': 'notifications',
+               'User Management': 'user_management', 'Settings': 'advanced_admin'}.get(module.module_name)
+    entitlements = getattr(plan, 'entitlements', {}) or {}
+    in_plan = (module.module_name in TRIAL_MODULES if subscription and subscription.status == 'trial'
+               else bool(plan and PlanModule.objects.filter(plan=plan, module=module).exists())
+               and (not feature or entitlements.get(feature, True)))
     if not in_plan:
         upgrade = get_upgrade_context(organization, "plan_module_missing")
         return module, _build_error(
@@ -359,6 +370,11 @@ def _raise_enforcement_error(organization, action, payload, user=None, request=N
 
 def enforce_plan_limit_or_raise(organization, action, user=None, request=None, metadata=None):
     metadata = dict(metadata or {})
+    # Keep this lock until the surrounding creation transaction commits.
+    # HTTP tenant writes acquire the same lock before dispatch (including bulk).
+    if connection.in_atomic_block:
+        from api.models import Organizations
+        Organizations.objects.select_for_update().get(pk=organization.pk)
 
     allowed, subscription_error = check_subscription_can_write(organization, action=action)
     if not allowed:

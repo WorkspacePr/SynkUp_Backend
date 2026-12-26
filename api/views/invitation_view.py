@@ -15,17 +15,18 @@ from ..serializers import (
 )
 from ..services.invitation_service import (
     accept_invitation,
+    expire_stale_invitations,
     decline_invitation,
-    get_user_invitation_queryset,
     create_invitation,
     revoke_invitation,
 )
 from ..services.tenant_context_service import require_tenant_context, validate_tenant_payload_scope
-from ..permissions import IsTenantSuperOrUnitAdmin
+from ..permissions import IsTenantSuperOrUnitAdmin, get_onboarding_viewable_admin_invites
 
 
 class InvitationViewSet(viewsets.ModelViewSet):
     queryset = Invitations.objects.all()
+    http_method_names = ["get", "post", "head", "options"]
     serializer_class = InvitationSerializer
     permission_classes = [IsAuthenticated, IsTenantSuperOrUnitAdmin]
 
@@ -42,7 +43,9 @@ class InvitationViewSet(viewsets.ModelViewSet):
         return super().get_permissions()
 
     def get_queryset(self):
-        return get_user_invitation_queryset(self.request.user)
+        organization = require_tenant_context(self.request)
+        expire_stale_invitations(organization=organization)
+        return get_onboarding_viewable_admin_invites(self.request.user, organization)
 
     def create(self, request, *args, **kwargs):
         require_tenant_context(request)

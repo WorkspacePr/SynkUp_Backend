@@ -42,34 +42,24 @@ def create_or_update_subscription(user, organization, plan_id):
     if not user_can_manage_billing(user, organization):
         return {"error": "You do not have permission to manage this subscription"}, 403
 
-    try:
-        plan = Plan.objects.get(plan=plan_id, is_active=True)
-    except Plan.DoesNotExist:
-        return {"error": "Active plan not found"}, 404
-
-    subscription, created = OrganizationSubscription.objects.update_or_create(
-        organization=organization,
-        defaults={
-            "plan": plan,
-            "status": "active",
-            "next_billing_date": timezone.now()
-        }
-    )
-
-    return {
-        "subscription": subscription,
-        "action": "created" if created else "updated",
-        "message": (
-            "Organization subscription created successfully"
-            if created
-            else "Organization subscription updated successfully"
-        ),
-    }, 201 if created else 200
+    return {"error": "Use verified Paystack checkout to activate a paid subscription.",
+            "subscription_url": "/dashboard/subscription"}, 400
 
 
 def cancel_subscription(subscription):
+    if subscription.provider_subscription_code:
+        from api.services.paystack_service import _call
+        from urllib.parse import quote
+        from rest_framework.exceptions import ValidationError
+        provider = _call('GET', '/subscription/' + quote(subscription.provider_subscription_code, safe=''))
+        if provider.get('subscription_code') != subscription.provider_subscription_code or not provider.get('email_token'):
+            raise ValidationError('Provider subscription could not be confirmed for cancellation.')
+        _call('POST', '/subscription/disable', {
+            'code': subscription.provider_subscription_code, 'token': provider['email_token'],
+        })
+    subscription.cancel_at_period_end = True
     subscription.status = 'cancelled'
-    subscription.save(update_fields=['status'])
+    subscription.save(update_fields=['status', 'cancel_at_period_end'])
     return {"message": "Subscription cancelled successfully"}, 200
 
 
@@ -83,29 +73,9 @@ def get_organization_access(user, organization):
             "reason": "User is not an active member of this organization"
         }, 200
 
-    subscription = OrganizationSubscription.objects.filter(
-        organization=organization,
-        status='active'
-    ).select_related('plan').first()
-
-    if not subscription:
-        return {
-            "access": False,
-            "reason": "No active subscription"
-        }, 200
-
-    if subscription.trial_ends_at and subscription.trial_ends_at < timezone.now():
-        return {
-            "access": False,
-            "reason": "Trial expired"
-        }, 200
-
-    return {
-        "access": True,
-        "reason": "Access granted",
-        "plan": subscription.plan.plan if subscription.plan else None,
-        "status": subscription.status
-    }, 200
+    from api.services.plan_enforcement_service import check_subscription_can_write
+    allowed, error = check_subscription_can_write(organization)
+    return {"access": allowed, "reason": "Access granted" if allowed else error['message']}, 200
 
 
 def get_current_subscription(user, organization):
@@ -177,22 +147,5 @@ def delete_billing_record(billing):
 
 
 def process_billing_payment(billing, payment_method):
-    if not payment_method:
-        return {"error": "payment_method is required"}, 400
-
-    billing.payment_status = 'paid'
-    billing.payment_method = payment_method
-    billing.last_payment_date = timezone.now().isoformat()
-
-    subscription = OrganizationSubscription.objects.filter(
-        organization=billing.organization
-    ).first()
-
-    if subscription:
-        subscription.status = 'active'
-        subscription.next_billing_date = timezone.now()
-        subscription.save(update_fields=['status', 'next_billing_date'])
-
-    billing.save()
-
-    return {"message": "Payment processed successfully"}, 200
+    return {"error": "Use Paystack payment verification; manual payment activation is unavailable.",
+            "subscription_url": "/dashboard/subscription"}, 400

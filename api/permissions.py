@@ -183,10 +183,13 @@ def can_assign_organization_role(user, organization, role_name, unit=None, audie
 
 
 def user_can_manage_billing(user, organization):
-    return (
-        user_has_platform_role(user, PLATFORM_BILLING_ROLES) or
-        user_has_organization_role(user, organization, {TENANT_SUPER_ADMIN})
-    )
+    return (bool(getattr(user, 'is_active', False))
+            and getattr(organization, 'status', None) not in {'suspended', 'deleted'}
+            and user_has_organization_role(user, organization, {TENANT_SUPER_ADMIN})
+            and OrganizationUsers.objects.filter(
+                user=user, organization=organization, is_primary_admin=True,
+                is_active=True, membership_status='active', access_status='active',
+            ).exists())
 
 
 def user_can_manage_org_members(user, organization):
