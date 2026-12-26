@@ -158,6 +158,9 @@ class SubscriptionOverviewResponseSerializer(serializers.Serializer):
         allow_null=True,
         help_text="Trial expiration timestamp. Null when the subscription has no trial period.",
     )
+    trial_started_at = serializers.DateTimeField(allow_null=True)
+    grace_ends_at = serializers.DateTimeField(allow_null=True)
+    cancel_at_period_end = serializers.BooleanField()
     amount = serializers.DecimalField(max_digits=10, decimal_places=2)
     currency = serializers.CharField()
     usage = SubscriptionUsageSerializer()
@@ -249,11 +252,11 @@ subscription_overview_docs = extend_schema(
 
 
 subscription_plan_catalog_docs = extend_schema(
-    auth=TENANT_BEARER_AUTH,
+    auth=[],
     tags=[TENANT_SUBSCRIPTION_TAG],
-    summary="List tenant subscription plans",
+    summary="List public subscription plans",
     description="Returns the active Basic, Pro, and Enterprise catalog with monthly/annual prices, limits, tiers, and entitlement flags.",
-    responses={200: SubscriptionPlanCatalogResponseSerializer, 403: OpenApiResponse(description="Active tenant Super Admin role required")},
+    responses={200: SubscriptionPlanCatalogResponseSerializer},
 )
 
 

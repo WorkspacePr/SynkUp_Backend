@@ -37,6 +37,8 @@ class BillingViewSet(viewsets.ModelViewSet):
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         require_tenant_context(request)
+        if request.method not in {'GET', 'HEAD', 'OPTIONS'} and not user_can_manage_billing(request.user, request.organization):
+            raise PermissionDenied('Only the primary billing Super Admin can change billing.')
 
     def get_serializer_class(self):
         if self.action in ['create', 'update', 'partial_update']:

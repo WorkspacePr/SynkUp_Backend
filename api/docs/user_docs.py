@@ -198,7 +198,7 @@ class UserBulkResponseSerializer(serializers.Serializer):
 USER_FILTER_PARAMETERS = [
     OpenApiParameter("search", str, description="Search name, email, or matric/staff ID."),
     OpenApiParameter("unit_id", int, description="Filter by assigned unit."),
-    OpenApiParameter("audience_id", int, description="Filter by active audience membership."),
+    OpenApiParameter("audience_id", int, description="Filter by active audience membership or pending invitation audience."),
     OpenApiParameter("status", str, enum=["active", "inactive"]),
     OpenApiParameter(
         "role", str,
@@ -210,7 +210,7 @@ USER_FILTER_PARAMETERS = [
         description="Filter by the user's login/access lifecycle state.",
         enum=[
             "no_email", "pending_invitation", "pending_setup", "active",
-            "invitation_expired", "disabled",
+            "invitation_expired", "invitation_revoked", "disabled",
         ],
     ),
 ]

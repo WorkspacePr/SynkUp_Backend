@@ -50,7 +50,7 @@ class TenantUserAvailableActionsSerializer(serializers.Serializer):
 
 class TenantUserListSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(source="user_id")
-    full_name = serializers.CharField(source="display_name")
+    full_name = serializers.CharField(source="display_name", allow_null=True)
     email = serializers.EmailField(source="contact_email", allow_null=True)
     matric_or_staff_id = serializers.SerializerMethodField()
     unit = serializers.SerializerMethodField()
@@ -85,6 +85,10 @@ class TenantUserListSerializer(serializers.ModelSerializer):
     def _audiences(self, obj):
         request = self.context.get("request")
         scope = resolve_tenant_scope(request) if request else None
+        if obj.membership_status == "pending":
+            invitation = obj.access_invitations.select_related("invited_audience").order_by("-created_at", "-pk").first()
+            if invitation and invitation.invited_audience and (scope is None or audience_is_in_scope(scope, invitation.invited_audience)):
+                return [invitation.invited_audience]
         return [
             item.audience for item in obj.user.audiencemember_set.all()
             if item.is_active and item.audience.organization_id == obj.organization_id
@@ -99,7 +103,7 @@ class TenantUserListSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.DateField(allow_null=True))
     def get_date_added(self, obj):
-        return obj.joined_at.date() if obj.joined_at else None
+        return (obj.joined_at or obj.invited_at).date() if (obj.joined_at or obj.invited_at) else None
 
     @extend_schema_field(TenantUserAudienceSerializer(many=True))
     def get_audiences(self, obj):
@@ -118,7 +122,7 @@ class TenantUserListSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.BooleanField())
     def get_login_enabled(self, obj):
-        return obj.access_status == "active"
+        return obj.access_status == "active" and obj.is_active and obj.membership_status == "active"
 
     @extend_schema_field(serializers.JSONField(allow_null=True))
     def get_invitation(self, obj):

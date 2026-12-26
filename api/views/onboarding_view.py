@@ -83,7 +83,7 @@ from api.services.onboarding_service import (
     sync_unit_setup_step,
 )
 from api.services.audit_service import log_tenant_action
-from api.services.invitation_service import create_invitation, revoke_invitation, resend_invitation
+from api.services.invitation_service import create_invitation, revoke_invitation, resend_invitation, expire_stale_invitations
 from api.services.organization_service import build_unique_username, get_or_create_org_role
 from api.services.plan_enforcement_service import enforce_plan_limit_or_raise
 from api.services.tenant_context_service import require_tenant_context
@@ -1405,6 +1405,7 @@ class OrganizationOnboardingAdminInviteListCreateView(StandardizedErrorAPIView):
                 status_code=status.HTTP_403_FORBIDDEN,
             )
 
+        expire_stale_invitations(organization=organization)
         invites = get_onboarding_viewable_admin_invites(
             request.user,
             organization,

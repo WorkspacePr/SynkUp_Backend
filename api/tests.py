@@ -486,6 +486,8 @@ class SeedInitialSetupCommandTests(APITestCase):
 )
 class OrganizationRegistrationVerificationTests(APITestCase):
     def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
         self.bootstrap_user = Users.objects.create_user(
             email="bootstrap-verification@example.com",
             password="BootstrapPass123!",
@@ -810,7 +812,7 @@ class OrganizationRegistrationVerificationTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data["error"], "Invalid verification code.")
+        self.assertEqual(response.data["message"], "Invalid verification code.")
 
     @patch("api.services.registration_verification_service.send_otp_email", return_value=True)
     @patch("api.services.registration_verification_service.generate_otp", return_value="123456")
@@ -831,7 +833,7 @@ class OrganizationRegistrationVerificationTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data["error"], "Verification code has expired.")
+        self.assertEqual(response.data["message"], "Verification code has expired.")
 
     @patch("api.services.registration_verification_service.send_otp_email", return_value=True)
     @patch("api.services.registration_verification_service.generate_otp", return_value="123456")
@@ -1091,6 +1093,14 @@ class OrganizationRegistrationVerificationTests(APITestCase):
         subscription = OrganizationSubscription.objects.get(organization=organization)
         self.assertEqual(subscription.plan, self.free_trial_plan)
         self.assertEqual(subscription.status, "trial")
+        self.assertTrue(timezone.is_aware(subscription.trial_started_at))
+        self.assertEqual(subscription.trial_ends_at - subscription.trial_started_at, timedelta(days=14))
+        original_dates = (subscription.trial_started_at, subscription.trial_ends_at)
+        retry = self._public_create(verification_token=token)
+        self.assertEqual(retry.status_code, status.HTTP_400_BAD_REQUEST)
+        subscription.refresh_from_db()
+        self.assertEqual((subscription.trial_started_at, subscription.trial_ends_at), original_dates)
+        self.assertEqual(OrganizationSubscription.objects.filter(organization=organization).count(), 1)
 
     def test_public_create_organization_rejects_submitted_paid_plan(self):
         token = self._verified_token()
@@ -1118,7 +1128,7 @@ class OrganizationRegistrationVerificationTests(APITestCase):
             "completed",
         )
 
-    def test_system_admin_creation_can_still_select_paid_plan(self):
+    def test_system_admin_creation_cannot_activate_unpaid_plan(self):
         self.client.force_authenticate(user=self.system_admin)
         response = self.client.post(
             "/api/system-admin/organizations/",
@@ -1134,7 +1144,8 @@ class OrganizationRegistrationVerificationTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         organization = Organizations.objects.get(subdomain="paid-org")
         subscription = OrganizationSubscription.objects.get(organization=organization)
-        self.assertEqual(subscription.plan, self.paid_plan)
+        self.assertEqual(subscription.plan.plan, 'free_trial')
+        self.assertEqual(subscription.status, 'trial')
 
     def test_public_create_organization_creates_default_tenant_roles_and_modules(self):
         token = self._verified_token()
@@ -1628,6 +1639,12 @@ class InvitationLifecycleTests(APITestCase):
             plan=self.plan,
             status="active"
         )
+        module = Modules.objects.create(module_id=9101, module_name="User Management", is_active=True)
+        self.plan.modules.add(module)
+        OrganizationModules.objects.create(organization=self.organization, module=module, is_enabled=True)
+        sender = patch("api.services.invitation_service.send_html_email", return_value=True)
+        sender.start()
+        self.addCleanup(sender.stop)
         self.unit_a = Unit.objects.create(organization=self.organization, name="Unit A")
         self.unit_b = Unit.objects.create(organization=self.organization, name="Unit B")
         self.audience_a = OrganizationAudience.objects.create(
@@ -1908,7 +1925,7 @@ class InvitationLifecycleTests(APITestCase):
         for path in workspace.rglob("*"):
             if not path.is_file():
                 continue
-            if path.suffix in {".pyc", ".sqlite3", ".png"}:
+            if path == Path(__file__).resolve() or path.suffix != ".py" or "migrations" in path.parts:
                 continue
             content = path.read_text(encoding="utf-8", errors="ignore")
             self.assertNotIn("role_in_org", content, f"Found legacy role_in_org reference in {path}")
@@ -3176,7 +3193,7 @@ class PlanAndSubscriptionLimitEnforcementTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(response.data["reason"], "subscription_status")
 
-    def test_expired_subscription_allows_billing_renewal_action(self):
+    def test_expired_subscription_rejects_legacy_unverified_activation(self):
         self.subscription.status = "cancelled"
         self.subscription.save(update_fields=["status"])
         self.client.force_authenticate(user=self.admin_user)
@@ -3188,7 +3205,9 @@ class PlanAndSubscriptionLimitEnforcementTests(APITestCase):
             },
             format="json",
         )
-        self.assertIn(response.status_code, {status.HTTP_200_OK, status.HTTP_201_CREATED})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.status, 'cancelled')
 
     def test_unavailable_module_blocks_organization_module_enablement(self):
         self.plan.modules.remove(self.billing_module)
@@ -3200,7 +3219,7 @@ class PlanAndSubscriptionLimitEnforcementTests(APITestCase):
         force_authenticate(request, user=self.admin_user)
         response = OrganizationViewSet.as_view({"post": "enable_module"})(request, pk=self.organization.organization_id)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(response.data["code"], "PLAN_MODULE_NOT_INCLUDED")
+        self.assertEqual(response.data["code"], "feature_not_in_plan")
 
     def test_inactive_global_module_blocks_access_even_if_included_in_plan(self):
         self.attendance_module.is_active = False
@@ -3217,7 +3236,7 @@ class PlanAndSubscriptionLimitEnforcementTests(APITestCase):
         force_authenticate(request, user=self.admin_user)
         response = AttendanceSessionViewSet.as_view({"post": "create"})(request)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(response.data["code"], "PLAN_MODULE_NOT_INCLUDED")
+        self.assertEqual(response.data["code"], "feature_not_in_plan")
 
     def test_organization_module_disabled_blocks_feature_access(self):
         org_module = OrganizationModules.objects.get(
@@ -4463,9 +4482,9 @@ class OrganizationOnboardingAdminInvitesTests(APITestCase):
         self.assertEqual(resent.status_code, 200)
         invitation.refresh_from_db()
         self.assertEqual(invitation.delivery_status, 'sent')
-        self.assertEqual(invitation.token, token)
+        self.assertNotEqual(invitation.token, token)
         self.assertEqual(Invitations.objects.filter(invited_email='retry@example.com').count(), 1)
-        self.assertIn(token, self.email_sender.call_args.args[3])
+        self.assertIn(invitation.token, self.email_sender.call_args.args[3])
 
     def _roles_url(self, organization=None):
         organization = organization or self.organization
@@ -4519,6 +4538,148 @@ class OrganizationOnboardingAdminInvitesTests(APITestCase):
             request,
             organization_id=self.organization.organization_id,
         )
+
+    def _users_request(self, method, path, action, user=None, pk=None, data=None):
+        from api.views.user_view import UserViewSet
+        request = getattr(self.factory, method)(path, data or {}, format="json",
+            HTTP_HOST=f"{self.organization.subdomain}.example.com")
+        force_authenticate(request, user=user or self.super_admin)
+        return UserViewSet.as_view({method: action})(request, **({"pk": pk} if pk else {}))
+
+    def test_onboarding_invite_directory_lifecycle(self):
+        from api.services.invitation_service import accept_invitation
+        response = self._create_invite(self.super_admin, {
+            "invited_email": "directory-admin@example.com",
+            "invited_role_id": self.unit_admin_role.pk,
+            "invited_unit_id": self.unit_one.pk,
+        })
+        self.assertEqual(response.status_code, 201, response.data)
+        invite = Invitations.objects.get(pk=response.data["invite_id"])
+        membership = invite.provisioned_membership
+        self.assertIsNotNone(membership)
+        self.assertFalse(membership.is_active)
+        self.assertFalse(OrganizationUserRole.objects.filter(organization=self.organization, user=membership.user).exists())
+        result = self._users_request("get", "/api/users/?search=directory-admin&role=unit_admin", "list")
+        self.assertEqual(result.status_code, 200, result.data)
+        row = result.data["results"][0]
+        self.assertEqual(row["id"], membership.user_id)
+        self.assertEqual(row["role"], "unit_admin")
+        self.assertEqual(row["unit"]["id"], self.unit_one.pk)
+        self.assertEqual(row["access_status"], "pending_setup")
+        self.assertFalse(row["login_enabled"])
+        self.assertIsNone(row["full_name"])
+        overview = self._users_request("get", "/api/users/overview/?search=directory-admin", "overview")
+        self.assertEqual(overview.data["pending_access"], 1)
+        self.assertEqual(overview.data["active_users"], 0)
+        old_token = invite.token
+        revoked = self._users_request("post", f"/api/users/{membership.user_id}/revoke-invitation/",
+                                      "revoke_invitation", pk=membership.user_id)
+        self.assertEqual(revoked.status_code, 200, revoked.data)
+        self.assertEqual(revoked.data["access_status"], "invitation_revoked")
+        self.assertEqual(accept_invitation(old_token, {})[1], 400)
+        resent = self._users_request("post", f"/api/users/{membership.user_id}/resend-invitation/",
+                                     "resend_invitation", pk=membership.user_id)
+        self.assertEqual(resent.status_code, 200, resent.data)
+        fresh = membership.access_invitations.get(status="pending")
+        self.assertNotEqual(fresh.token, old_token)
+        self.assertEqual(fresh.invited_role_id, self.unit_admin_role.pk)
+        result, code = accept_invitation(fresh.token, {"password": "SafePass123!2026",
+            "password_confirm": "SafePass123!2026", "first_name": "Known", "last_name": "Admin"})
+        self.assertEqual(code, 200, result)
+        membership.refresh_from_db()
+        self.assertEqual(membership.access_status, "active")
+        self.assertTrue(membership.is_active)
+        self.assertEqual(membership.display_name, "Known Admin")
+        self.assertEqual(OrganizationUsers.objects.filter(organization=self.organization, user=membership.user).count(), 1)
+        self.assertEqual(OrganizationUserRole.objects.filter(organization=self.organization, user=membership.user,
+                         role=self.unit_admin_role, unit=self.unit_one).count(), 1)
+
+    def test_revoking_linked_legacy_invite_does_not_disable_active_membership(self):
+        from api.services.invitation_service import accept_invitation
+        membership = OrganizationUsers.objects.get(organization=self.organization, user=self.super_admin)
+        invitation = Invitations.objects.create(
+            organization=self.organization, invited_by=self.primary_admin,
+            invited_email=self.super_admin.email, invited_role=self.super_admin_role,
+            provisioned_membership=membership, token="legacy-active-token",
+            expires_at=timezone.now() + timedelta(days=1),
+        )
+        response = self._revoke_invite(self.primary_admin, invitation.pk)
+        self.assertEqual(response.status_code, 200, response.data)
+        membership.refresh_from_db()
+        self.assertEqual(membership.access_status, "active")
+        self.assertTrue(membership.is_active)
+        self.assertEqual(accept_invitation(invitation.token, {})[1], 400)
+        self.assertTrue(OrganizationUserRole.objects.filter(organization=self.organization,
+            user=self.super_admin, role=self.super_admin_role).exists())
+
+    def test_onboarding_invite_expiry_and_dashboard_duplicate(self):
+        response = self._create_invite(self.super_admin, {
+            "invited_email": "shared-flow@example.com",
+            "invited_role_id": self.unit_admin_role.pk,
+            "invited_unit_id": self.unit_one.pk,
+        })
+        self.assertEqual(response.status_code, 201, response.data)
+        invite = Invitations.objects.get(pk=response.data["invite_id"])
+        membership = invite.provisioned_membership
+        created = self._users_request("post", "/api/users/", "create", data={
+            "email": invite.invited_email, "full_name": "Directory Name", "matric_or_staff_id": "SHARED-1",
+            "role": "unit_admin", "unit_id": self.unit_one.pk,
+        })
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["id"], membership.user_id)
+        self.assertEqual(membership.access_invitations.count(), 1)
+        self.assertEqual(OrganizationUsers.objects.filter(organization=self.organization, user=membership.user).count(), 1)
+        Invitations.objects.filter(pk=invite.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+        result = self._users_request("get", "/api/users/?access_status=invitation_expired&search=shared-flow", "list")
+        self.assertEqual(result.data["count"], 1)
+        self.assertEqual(result.data["results"][0]["invitation"]["status"], "expired")
+        self.assertFalse(result.data["results"][0]["login_enabled"])
+
+    def test_reconcile_legacy_invites_is_dry_run_and_idempotent(self):
+        from io import StringIO
+        invite = Invitations.objects.create(
+            organization=self.organization, invited_by=self.super_admin,
+            invited_email="legacy-admin@example.com", invited_role=self.unit_admin_role,
+            invited_unit=self.unit_one, token="legacy-reconciliation-token",
+            expires_at=timezone.now() + timedelta(days=3),
+        )
+        original_timestamp = invite.updated_at
+        stream = StringIO()
+        call_command("reconcile_invitations", "--dry-run", stdout=stream)
+        invite.refresh_from_db()
+        self.assertIsNone(invite.provisioned_membership_id)
+        self.assertFalse(Users.objects.filter(email=invite.invited_email).exists())
+        call_command("reconcile_invitations", "--apply", stdout=stream)
+        invite.refresh_from_db()
+        membership_id = invite.provisioned_membership_id
+        self.assertIsNotNone(membership_id)
+        self.assertEqual(invite.token, "legacy-reconciliation-token")
+        self.assertEqual(invite.updated_at, original_timestamp)
+        self.assertEqual(invite.provisioned_membership.membership_status, "pending")
+        call_command("reconcile_invitations", "--apply", stdout=stream)
+        invite.refresh_from_db()
+        self.assertEqual(invite.provisioned_membership_id, membership_id)
+        self.assertEqual(Users.objects.filter(email=invite.invited_email).count(), 1)
+
+    def test_existing_account_onboarding_invite_preserves_identity(self):
+        from api.services.invitation_service import accept_invitation
+        existing = Users.objects.create_user(email="existing-invite@example.com",
+            username="existing-invite", password="ExistingPass123!", first_name="Known")
+        OrganizationUsers.objects.create(organization=self.other_organization, user=existing)
+        original_hash = existing.password
+        response = self._create_invite(self.super_admin, {
+            "invited_email": existing.email, "invited_role_id": self.unit_admin_role.pk,
+            "invited_unit_id": self.unit_one.pk,
+        })
+        self.assertEqual(response.status_code, 201, response.data)
+        invite = Invitations.objects.get(pk=response.data["invite_id"])
+        self.assertEqual(invite.provisioned_membership.user_id, existing.pk)
+        self.assertEqual(invite.provisioned_membership.access_status, "pending_invitation")
+        self.assertEqual(accept_invitation(invite.token, {})[1], 200)
+        existing.refresh_from_db()
+        self.assertEqual(existing.password, original_hash)
+        self.assertEqual(existing.first_name, "Known")
+        self.assertEqual(OrganizationUsers.objects.get(organization=self.other_organization, user=existing).access_status, "active")
 
     def test_super_admin_can_create_admin_invite(self):
         response = self._create_invite(

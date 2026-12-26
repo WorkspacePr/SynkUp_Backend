@@ -18,7 +18,7 @@ from api.services.payment_method_setup_service import start_payment_method_setup
 from api.services.paystack_service import start_checkout, verify_checkout, receive_webhook
 from api.services.invoice_pdf_service import render_subscription_invoice
 from rest_framework.exceptions import ValidationError
-from api.permissions import IsTenantSuperAdmin, TENANT_SUPER_ADMIN, user_has_organization_role
+from api.permissions import IsTenantSuperAdmin, TENANT_SUPER_ADMIN, user_has_organization_role, user_can_manage_billing
 from api.services.audit_service import log_tenant_action
 from api.services.subscription_billing_service import (
     get_subscription_overview, list_catalog, process_webhook, request_cycle_change,
@@ -40,6 +40,8 @@ class SubscriptionSuperAdminView(APIView):
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         organization = require_tenant_context(request)
+        if request.method not in {'GET', 'HEAD', 'OPTIONS'} and not user_can_manage_billing(request.user, organization):
+            raise PermissionDenied('Only the primary billing Super Admin can change billing.')
         if not user_has_organization_role(request.user, organization, {TENANT_SUPER_ADMIN}):
             log_tenant_action(
                 organization=organization, actor_user=request.user,
@@ -96,7 +98,10 @@ class PaystackWebhookView(APIView):
         return Response({'received': True})
 
 
-class SubscriptionPlanCatalogView(SubscriptionSuperAdminView):
+class SubscriptionPlanCatalogView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
     @subscription_plan_catalog_docs
     def get(self, request):
         return Response({'results': list_catalog()})

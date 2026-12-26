@@ -10,6 +10,7 @@ from django.utils import timezone
 from api.models import BillingWebhookEvent, Invoice, OrganizationUsers, PaystackCheckout
 from api.models import OrganizationPaymentMethod, PaymentMethodSetupAttempt
 from api.services.paystack_service import receive_webhook
+from api.services.subscription_service import cancel_subscription
 from api.services.plan_enforcement_service import check_subscription_can_write
 from api.test_subscription_billing import SubscriptionBillingAPITests
 
@@ -32,11 +33,20 @@ class PaystackTests(SubscriptionBillingAPITests):
 
     def setUp(self):
         super().setUp()
+        self.plan.max_users_allowed = 2
+        self.plan.save(update_fields=['max_users_allowed'])
         OrganizationUsers.objects.filter(user=self.admin, organization=self.org).update(is_primary_admin=True)
         self.subscription.status = 'trial'
         self.subscription.current_period_ends_at = None
         self.subscription.trial_ends_at = timezone.now() + timedelta(days=7)
         self.subscription.save()
+
+    def test_existing_user_and_unit_plan_limits(self):
+        self.subscription.status = 'active'
+        self.subscription.save(update_fields=['status'])
+        self.plan.max_users_allowed = 1
+        self.plan.save(update_fields=['max_users_allowed'])
+        super().test_existing_user_and_unit_plan_limits()
 
     def checkout(self):
         with patch('api.services.paystack_service._call', return_value={
@@ -84,6 +94,121 @@ class PaystackTests(SubscriptionBillingAPITests):
                 self.assertEqual(response.data['status'], 'success')
         self.assertEqual(Invoice.objects.filter(provider_invoice_ref=checkout.pk).count(), 1)
 
+    def test_early_conversion_starts_at_confirmed_payment_and_callback_does_not_activate(self):
+        from dateutil.relativedelta import relativedelta
+        checkout = self.checkout()
+        self.assertEqual(self.client.get('/api/subscription/', {'reference': checkout.pk}).data['status'], 'trial')
+        self.subscription.refresh_from_db()
+        self.assertTrue(check_subscription_can_write(self.org)[0])
+        paid_at = timezone.now()
+        with patch('api.services.paystack_service._call', return_value=self.verified(checkout, paid_at=paid_at.isoformat())):
+            result = self.client.post('/api/subscription/verify/', {'reference': checkout.pk})
+        self.assertEqual(result.data['subscription']['renewal_or_expiry_date'], paid_at + relativedelta(months=1))
+
+    def test_pending_checkout_is_not_replaced_and_trial_dates_are_preserved(self):
+        checkout = self.checkout()
+        self.subscription.refresh_from_db()
+        end = self.subscription.trial_ends_at
+        with patch('api.services.paystack_service._call') as provider:
+            response = self.client.post('/api/subscription/checkout/', {'plan_id': 'pro', 'billing_cycle': 'annual'})
+            self.assertEqual(response.status_code, 400)
+            provider.assert_not_called()
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.trial_ends_at, end)
+        self.assertEqual(self.subscription.status, 'trial')
+        self.assertEqual(PaystackCheckout.objects.filter(organization=self.org).count(), 1)
+
+    def test_reconciliation_does_not_release_an_unresolved_hosted_charge(self):
+        from django.core.management import call_command
+        from io import StringIO
+        checkout = self.checkout()
+        PaystackCheckout.objects.filter(pk=checkout.pk).update(expires_at=timezone.now() - timedelta(hours=1))
+        with patch('api.services.paystack_service._call', return_value={'status': 'pending'}):
+            call_command('reconcile_paystack', stdout=StringIO(), stderr=StringIO())
+        checkout.refresh_from_db()
+        self.assertEqual(checkout.status, 'pending')
+        with patch('api.services.paystack_service._call') as provider:
+            response = self.client.post('/api/subscription/checkout/', {'plan_id': 'basic', 'billing_cycle': 'monthly'})
+            self.assertEqual(response.status_code, 400)
+            provider.assert_not_called()
+
+    def test_initialization_timeout_keeps_reference_reserved(self):
+        from rest_framework.exceptions import ValidationError
+        with patch('api.services.paystack_service._call', side_effect=ValidationError('Provider unavailable')):
+            response = self.client.post('/api/subscription/checkout/', {'plan_id': 'basic', 'billing_cycle': 'monthly'})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(PaystackCheckout.objects.filter(organization=self.org, status='pending').count(), 1)
+        self.assertTrue(check_subscription_can_write(self.org)[0])
+        with patch('api.services.paystack_service._call') as provider:
+            response = self.client.post('/api/subscription/checkout/', {'plan_id': 'basic', 'billing_cycle': 'monthly'})
+            self.assertEqual(response.status_code, 400)
+            provider.assert_not_called()
+
+    def test_verified_identity_fields_cannot_be_substituted(self):
+        checkout = self.checkout()
+        for changes in [{'reference': 'foreign'}, {'plan': {'plan_code': 'PLN_foreign'}},
+                        {'customer': {'email': 'foreign@example.test'}}]:
+            with patch('api.services.paystack_service._call', return_value=self.verified(checkout, **changes)):
+                response = self.client.post('/api/subscription/verify/', {'reference': checkout.pk})
+            self.assertEqual(response.status_code, 400, changes)
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.status, 'trial')
+
+    def test_schedule_event_does_not_extend_access_and_stale_subscription_is_rejected(self):
+        checkout = self.checkout()
+        with patch('api.services.paystack_service._call', return_value=self.verified(checkout)):
+            self.client.post('/api/subscription/verify/', {'reference': checkout.pk})
+        self.subscription.refresh_from_db()
+        end = self.subscription.current_period_ends_at
+        payload = {'subscription_code': 'SUB_new', 'customer': {'customer_code': 'CUS_one'},
+                   'plan': {'plan_code': 'PLN_basic'}, 'next_payment_date': (end + timedelta(days=90)).isoformat()}
+        self.assertEqual(self.webhook('subscription.create', payload).status_code, 200)
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.current_period_ends_at, end)
+        self.subscription.retired_provider_subscription_codes = ['SUB_old']
+        self.subscription.save()
+        self.assertEqual(self.webhook('subscription.disable', {'subscription_code': 'SUB_old', 'customer': {'customer_code': 'CUS_one'}}).status_code, 400)
+        self.subscription.refresh_from_db()
+        self.assertFalse(self.subscription.cancel_at_period_end)
+
+    def test_provider_cancellation_is_confirmed_and_preserves_paid_period(self):
+        self.subscription.status = 'active'
+        self.subscription.current_period_ends_at = timezone.now() + timedelta(days=20)
+        self.subscription.provider_subscription_code = 'SUB_one'
+        self.subscription.save()
+        with patch('api.services.paystack_service._call', side_effect=[{'subscription_code': 'SUB_one', 'email_token': 'opaque-test-token'}, {}]) as provider:
+            cancel_subscription(self.subscription)
+        self.assertEqual(provider.call_args.args[1], '/subscription/disable')
+        self.assertTrue(check_subscription_can_write(self.org)[0])
+
+    def test_expired_cancelled_provider_must_be_inactive_before_replacement(self):
+        self.subscription.status = 'cancelled'
+        self.subscription.current_period_ends_at = timezone.now() - timedelta(days=1)
+        self.subscription.provider_subscription_code = 'SUB_old'
+        self.subscription.save()
+        with patch('api.services.paystack_service._call', return_value={'subscription_code': 'SUB_old', 'status': 'active'}):
+            result = self.client.post('/api/subscription/checkout/', {'plan_id': 'basic', 'billing_cycle': 'monthly'})
+        self.assertEqual(result.status_code, 400)
+        def provider(method, path, body=None):
+            if method == 'GET':
+                return {'subscription_code': 'SUB_old', 'status': 'cancelled'}
+            return {'reference': body['reference'], 'authorization_url': 'https://checkout.paystack.com/abc'}
+        with patch('api.services.paystack_service._call', side_effect=provider):
+            result = self.client.post('/api/subscription/checkout/', {'plan_id': 'basic', 'billing_cycle': 'monthly'})
+        self.assertEqual(result.status_code, 200, result.data)
+
+    def test_paid_invoice_failure_does_not_restore_grace(self):
+        self.subscription.provider_subscription_code = 'SUB_one'
+        self.subscription.status = 'active'
+        self.subscription.current_period_ends_at = timezone.now() + timedelta(days=30)
+        self.subscription.save()
+        Invoice.objects.create(organization=self.org, subscription=self.subscription, provider_invoice_ref='INV_paid',
+            amount_due=100, amount_paid=100, status='paid', issued_at=timezone.now())
+        self.assertEqual(self.webhook('invoice.payment_failed', {'invoice_code': 'INV_paid', 'amount': 10000,
+            'subscription': {'subscription_code': 'SUB_one'}, 'period_start': timezone.now().isoformat()}).status_code, 200)
+        self.subscription.refresh_from_db()
+        self.assertIsNone(self.subscription.grace_ends_at)
+
     def test_signed_webhook_retry_and_grace(self):
         checkout = self.checkout()
         with patch('api.services.paystack_service._call', return_value=self.verified(checkout)):
@@ -111,7 +236,8 @@ class PaystackTests(SubscriptionBillingAPITests):
         self.subscription.refresh_from_db()
         self.subscription.provider_subscription_code = 'SUB_one'
         self.subscription.save()
-        self.assertEqual(self.webhook('subscription.not_renew', {'subscription_code': 'SUB_one'}).status_code, 200)
+        with patch('api.services.paystack_service._call', return_value={'subscription_code': 'SUB_one', 'status': 'non-renewing'}):
+            self.assertEqual(self.webhook('subscription.not_renew', {'subscription_code': 'SUB_one'}).status_code, 200)
         self.assertTrue(check_subscription_can_write(self.org)[0])
         self.subscription.refresh_from_db()
         self.subscription.current_period_ends_at = timezone.now() - timedelta(seconds=1)
@@ -146,9 +272,19 @@ class PaystackTests(SubscriptionBillingAPITests):
         mac = hmac.new(CONFIG['PAYSTACK_WEBHOOK_SECRET'].encode(), stamp.encode() + b'.' + raw, hashlib.sha512).hexdigest()
         self.subscription.provider_subscription_code = 'SUB_one'
         self.subscription.save()
-        response = self.client.post('/api/subscription/webhooks/paystack/', raw, content_type='application/json',
-            HTTP_PAYSTACK_SIGNATURE=f't={stamp},v1=whk_test:{mac}')
+        with patch('api.services.paystack_service._call', return_value={'subscription_code': 'SUB_one', 'status': 'non-renewing'}):
+            response = self.client.post('/api/subscription/webhooks/paystack/', raw, content_type='application/json',
+                HTTP_PAYSTACK_SIGNATURE=f't={stamp},v1=whk_test:{mac}')
         self.assertEqual(response.status_code, 200, response.data)
+
+    def test_delayed_cancellation_cannot_undo_provider_reactivation(self):
+        self.subscription.provider_subscription_code = 'SUB_one'
+        self.subscription.save()
+        with patch('api.services.paystack_service._call', return_value={'subscription_code': 'SUB_one', 'status': 'active'}):
+            response = self.webhook('subscription.disable', {'subscription_code': 'SUB_one'})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.subscription.refresh_from_db()
+        self.assertFalse(self.subscription.cancel_at_period_end)
 
     def test_invoice_download_streams_authorized_pdf(self):
         invoice = Invoice.objects.create(organization=self.org, subscription=self.subscription,

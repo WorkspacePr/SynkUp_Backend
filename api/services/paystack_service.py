@@ -17,7 +17,8 @@ from rest_framework.exceptions import ValidationError
 
 from api.models import (BillingWebhookEvent, Invoice, OrganizationPaymentMethod,
                         OrganizationSubscription, PaystackCheckout, Plan)
-from api.services.subscription_billing_service import get_subscription_overview
+from api.services.subscription_billing_service import get_subscription_overview, validate_plan_capacity
+from api.permissions import user_can_manage_billing
 
 
 def _config():
@@ -62,6 +63,11 @@ def _amount(plan, cycle):
 
 
 def start_checkout(organization, actor, plan_id, cycle):
+    if not user_can_manage_billing(actor, organization):
+        from rest_framework.exceptions import PermissionDenied
+        raise PermissionDenied('Only the primary billing Super Admin can start checkout.')
+    if plan_id not in ('basic', 'pro'):
+        raise ValidationError({'plan_id': 'Choose Basic or Pro; contact sales for Enterprise.'})
     if cycle not in ('monthly', 'annual'):
         raise ValidationError({'billing_cycle': 'Choose monthly or annual.'})
     plan = Plan.objects.filter(pk=plan_id, is_active=True).first()
@@ -72,12 +78,20 @@ def start_checkout(organization, actor, plan_id, cycle):
         raise ValidationError({'plan_id': 'Price or Paystack plan code is not configured.'})
     _, origin = _config()
     with transaction.atomic():
+        from api.models import Organizations
+        Organizations.objects.select_for_update().get(pk=organization.pk)
+        validate_plan_capacity(organization, plan)
         subscription = OrganizationSubscription.objects.select_for_update().get(organization=organization)
-        if subscription.status in ('active', 'past_due') and subscription.current_period_ends_at and subscription.current_period_ends_at > timezone.now():
+        if subscription.status in ('active', 'past_due', 'cancelled') and subscription.current_period_ends_at and subscription.current_period_ends_at > timezone.now():
             raise ValidationError({'detail': 'A paid period is active. Changes take effect at renewal.'})
-        pending = PaystackCheckout.objects.filter(organization=organization, status='pending', expires_at__gt=timezone.now()).first()
+        if subscription.provider_subscription_code:
+            provider = _call('GET', '/subscription/' + quote(subscription.provider_subscription_code, safe=''))
+            if (provider.get('subscription_code') != subscription.provider_subscription_code or
+                    provider.get('status') not in {'cancelled', 'complete', 'non-renewing', 'disabled'}):
+                raise ValidationError({'detail': 'An existing provider subscription can still charge. Use payment recovery or contact support before starting another.'})
+        pending = PaystackCheckout.objects.filter(organization=organization, status__in=['pending', 'expired']).first()
         if pending:
-            raise ValidationError({'detail': 'A checkout is already pending. Complete or wait for it to expire.'})
+            raise ValidationError({'detail': 'A checkout is already pending. Verify or complete the existing checkout before starting another.'})
         reference = 'synkup_' + uuid.uuid4().hex
         checkout = PaystackCheckout.objects.create(
             reference=reference, organization=organization, actor=actor, plan=plan,
@@ -93,7 +107,8 @@ def start_checkout(organization, actor, plan_id, cycle):
         if data.get('reference') != reference or urlparse(url).scheme != 'https' or urlparse(url).hostname != 'checkout.paystack.com':
             raise ValidationError({'detail': 'Invalid checkout response from payment provider.'})
     except Exception:
-        PaystackCheckout.objects.filter(pk=reference, status='pending').update(status='failed')
+        # A lost response is not proof that the hosted transaction was never
+        # initialised. Keep its reference reserved for reconciliation.
         raise
     return {'authorization_url': url, 'reference': reference}
 
@@ -140,24 +155,37 @@ def _record_invoice(sub, reference, amount_kobo, period_start, period_end, invoi
 
 
 def verify_checkout(checkout):
+    checkout.refresh_from_db()
+    if checkout.status == 'paid':
+        return {'status': 'success', 'subscription': get_subscription_overview(checkout.organization)}
     data = _call('GET', '/transaction/verify/' + quote(checkout.reference, safe=''))
     if data.get('status') != 'success':
+        if data.get('status') in ('failed', 'abandoned'):
+            PaystackCheckout.objects.filter(pk=checkout.pk, status__in=['pending', 'expired']).update(status='failed')
         return {'status': 'failed' if data.get('status') in ('failed', 'abandoned') else 'pending', 'subscription': None}
     if not _matching(data, checkout):
         raise ValidationError({'detail': 'Verified transaction does not match the checkout.'})
     with transaction.atomic():
+        from api.models import Organizations
+        Organizations.objects.select_for_update().get(pk=checkout.organization_id)
         locked = PaystackCheckout.objects.select_for_update().get(pk=checkout.pk)
         sub = OrganizationSubscription.objects.select_for_update().get(organization=locked.organization)
         if locked.status != 'paid':
+            if PaystackCheckout.objects.filter(organization=locked.organization, status='paid', verified_at__gt=locked.created_at).exclude(pk=locked.pk).exists():
+                raise ValidationError({'detail': 'A newer checkout has already activated this subscription. Contact support for reconciliation.'})
             payment_time = _date(data.get('paid_at') or data.get('created_at')) or timezone.now()
-            if locked.status != 'pending' or payment_time > locked.expires_at:
+            if locked.status not in {'pending', 'expired'} or payment_time > locked.expires_at:
                 raise ValidationError({'detail': 'Checkout expired or was not initialized.'})
             now = timezone.now()
-            # Paystack supplies the next billing date with subscription.create; until then
-            # use the paid date plus the plan interval as a conservative local deadline.
+            # Confirmed payment time defines access; provider schedules are
+            # recorded separately and cannot grant an additional paid period.
             paid_at = _date(data.get('paid_at')) or now
             period_end = paid_at + relativedelta(months=1 if locked.billing_cycle == 'monthly' else 12)
             sub.plan, sub.billing_cycle, sub.status = locked.plan, locked.billing_cycle, 'active'
+            if sub.provider_subscription_code:
+                sub.retired_provider_subscription_codes = list(set(
+                    sub.retired_provider_subscription_codes + [sub.provider_subscription_code]))
+                sub.provider_subscription_code = None
             sub.current_period_ends_at = period_end
             sub.expires_at = period_end
             sub.next_billing_date = period_end
@@ -165,7 +193,11 @@ def verify_checkout(checkout):
             sub.cancel_at_period_end = False
             customer = data.get('customer') or {}
             sub.provider_customer_code = customer.get('customer_code') or sub.provider_customer_code
+            sub.pending_plan = None
+            sub.pending_billing_cycle = None
             sub.save()
+            from api.services.organization_service import sync_organization_modules_from_plan
+            sync_organization_modules_from_plan(locked.organization, locked.plan)
             _record_invoice(sub, locked.reference, locked.amount_kobo, paid_at, period_end)
             _payment_method(locked.organization, data)
             locked.status, locked.verified_at = 'paid', now
@@ -205,7 +237,11 @@ def _subscription_for(data):
     if customer_code:
         matches = OrganizationSubscription.objects.select_for_update().filter(provider_customer_code=customer_code)
         if matches.count() == 1:
-            return matches.first()
+            candidate = matches.first()
+            if code in candidate.retired_provider_subscription_codes:
+                return None
+            if not code or not candidate.provider_subscription_code:
+                return candidate
     # A subscription.create preceding charge.success is retried later. Email
     # alone is not a tenant identifier because one payer may own many tenants.
     return None
@@ -227,8 +263,11 @@ def _process_event(kind, data):
         if verified.get('status') != 'success' or verified.get('reference') != reference:
             raise ValidationError({'detail': 'Renewal charge is unverified.'})
         customer = verified.get('customer') or {}
+        verified_plan = verified.get('plan') or {}
+        verified_plan_code = verified_plan.get('plan_code') if isinstance(verified_plan, dict) else verified_plan
         if (verified.get('currency') != 'NGN' or verified.get('amount') != _amount(sub.plan, sub.billing_cycle)
-                or customer.get('customer_code') != sub.provider_customer_code):
+                or customer.get('customer_code') != sub.provider_customer_code
+                or verified_plan_code != _codes(sub.plan, sub.billing_cycle)):
             raise ValidationError({'detail': 'Renewal charge does not match the subscription.'})
         if Invoice.objects.filter(provider_invoice_ref=reference, status='paid').exists():
             return
@@ -252,18 +291,30 @@ def _process_event(kind, data):
     sub = _subscription_for(data)
     if not sub:
         raise ValidationError({'detail': 'Unknown Paystack subscription.'})
+    if kind in {'subscription.not_renew', 'subscription.disable'}:
+        if not sub.provider_subscription_code:
+            raise ValidationError({'detail': 'Provider subscription is not linked yet.'})
+        current = _call('GET', '/subscription/' + quote(sub.provider_subscription_code, safe=''))
+        if current.get('subscription_code') != sub.provider_subscription_code:
+            raise ValidationError({'detail': 'Provider subscription identity mismatch.'})
+        if current.get('status') not in {'non-renewing', 'cancelled', 'complete', 'disabled'}:
+            # Delayed cancellation must not undo provider reactivation.
+            return
     if kind == 'subscription.create':
         code = data.get('subscription_code')
         customer = data.get('customer') or {}
         customer_code = customer.get('customer_code') if isinstance(customer, dict) else None
         if not code or (sub.provider_customer_code and customer_code != sub.provider_customer_code):
             raise ValidationError({'detail': 'Subscription identity mismatch.'})
+        provider_plan = data.get('plan') or {}
+        plan_code = provider_plan.get('plan_code') if isinstance(provider_plan, dict) else provider_plan
+        if plan_code != _codes(sub.plan, sub.billing_cycle):
+            raise ValidationError({'detail': 'Subscription plan mismatch.'})
         sub.provider_subscription_code = code
         sub.provider_customer_code = customer_code or sub.provider_customer_code
         next_date = _date(data.get('next_payment_date'))
-        if next_date and (not sub.current_period_ends_at or next_date > sub.current_period_ends_at - timedelta(days=2)):
-            sub.current_period_ends_at = next_date
-            sub.expires_at = next_date
+        if next_date and (not sub.next_billing_date or next_date > sub.next_billing_date):
+            # A provider schedule is not confirmation of another payment.
             sub.next_billing_date = next_date
         sub.save()
     elif kind in ('invoice.create', 'invoice.update', 'invoice.payment_failed'):
@@ -281,7 +332,7 @@ def _process_event(kind, data):
         })
         if invoice.organization_id != sub.organization_id:
             raise ValidationError({'detail': 'Invoice belongs to another tenant.'})
-        if kind == 'invoice.payment_failed' or data.get('status') in ('failed', 'attention'):
+        if (kind == 'invoice.payment_failed' or data.get('status') in ('failed', 'attention')) and invoice.status != 'paid':
             if invoice.status != 'paid':
                 invoice.status = 'uncollectible'
                 invoice.save(update_fields=['status'])

@@ -14,7 +14,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         processed = 0
-        pending = PaystackCheckout.objects.filter(status='pending').order_by('created_at')[:options['limit']]
+        pending = PaystackCheckout.objects.filter(status__in=['pending', 'expired']).order_by('created_at')[:options['limit']]
         for checkout in pending:
             try:
                 result = verify_checkout(checkout)
@@ -24,6 +24,6 @@ class Command(BaseCommand):
             if result['status'] == 'success':
                 processed += 1
             elif checkout.expires_at < timezone.now():
-                PaystackCheckout.objects.filter(pk=checkout.pk, status='pending').update(status='expired')
+                self.stderr.write(f'{checkout.reference}: local checkout window expired; provider outcome unresolved, replacement checkout remains blocked.')
         unresolved = BillingWebhookEvent.objects.filter(provider='paystack', processed_at__isnull=True).count()
         self.stdout.write(f'Paid checkouts reconciled: {processed}; unresolved webhook events: {unresolved}')

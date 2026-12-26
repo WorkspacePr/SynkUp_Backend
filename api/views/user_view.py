@@ -93,6 +93,7 @@ from api.services.user_management_service import (
 )
 from api.services.user_access_service import (
     access_invitation_payload,
+    directory_identity, lock_invitation_organization,
     create_user_access_invitation,
     latest_access_invitation,
     revoke_user_access_invitation,
@@ -123,6 +124,7 @@ USER_ACCESS_STATUSES = {
     "pending_setup",
     "active",
     "invitation_expired",
+    "invitation_revoked",
     "disabled",
 }
 
@@ -159,8 +161,9 @@ def _filter_memberships_by_role(queryset, organization, value):
     role_values = role_filter_values(value)
     if role_api_value(value) != "user":
         return queryset.filter(
-            user__organization_role_assignments__organization=organization,
-            user__organization_role_assignments__role__name__in=role_values,
+            Q(membership_status="pending", directory_invite_role__in=role_values) |
+            Q(user__organization_role_assignments__organization=organization,
+              user__organization_role_assignments__role__name__in=role_values),
         )
     assigned_user_ids = OrganizationUserRole.objects.filter(
         organization=organization,
@@ -173,7 +176,7 @@ def _filter_memberships_by_role(queryset, organization, value):
         organization=organization,
         role__name__in=role_values,
     ).values("user_id")
-    return queryset.exclude(user_id__in=admin_user_ids).filter(
+    return queryset.exclude(Q(membership_status="pending") & ~Q(directory_invite_role__in=role_values)).exclude(user_id__in=admin_user_ids).filter(
         Q(user_id__in=ordinary_user_ids) | ~Q(user_id__in=assigned_user_ids)
     )
 
@@ -201,9 +204,7 @@ def _prefetched_memberships(queryset, organization):
         ),
         Prefetch(
             "access_invitations",
-            queryset=Invitations.objects.filter(
-                purpose=Invitations.PURPOSE_USER_ACCESS,
-            ).order_by("-created_at"),
+            queryset=Invitations.objects.select_related("invited_role", "invited_audience").order_by("-created_at", "-pk"),
         ),
     )
 
@@ -281,9 +282,9 @@ def _sync_audiences(organization, membership, audiences):
 def _create_membership(
     *, organization, actor, payload, request, source="manual", send_invitation=True,
 ):
+    lock_invitation_organization(organization.pk)
     email = payload.get("email")
     identifier = payload["matric_or_staff_id"]
-    _validate_unique_identity(organization, email=email, identifier=identifier)
     unit, audiences = validate_unit_and_audiences(
         organization, payload["unit_id"], payload.get("initial_audience_ids", []),
     )
@@ -295,6 +296,38 @@ def _create_membership(
     if role_name in ADMIN_ROLES and _normalize_status(payload.get("status")) != "active":
         raise ValidationError({"status": ["Administrator users must be created as active."]})
 
+    existing = OrganizationUsers.objects.filter(
+        organization=organization, contact_email__iexact=email, membership_status="pending",
+    ).first() if email else None
+    if existing:
+        invitation = latest_access_invitation(existing)
+        if (not invitation or invitation.purpose != Invitations.PURPOSE_MEMBERSHIP
+                or invitation.status != Invitations.STATUS_PENDING
+                or invitation.invited_role.name != role_name or existing.unit_id != unit.pk
+                or {a.pk for a in audiences} != ({invitation.invited_audience_id} if invitation.invited_audience_id else set())
+                or _normalize_status(payload.get("status")) != "active"):
+            raise ValidationError({"email": ["Existing pending invitation has a different scope or state. Use the invitation actions."]})
+        _validate_unique_identity(organization, email=email, identifier=identifier, exclude_user_id=existing.user_id)
+        old_identifier = OrganizationUserIdentifier.objects.filter(
+            organization=organization, user=existing.user, is_active=True,
+        ).first()
+        if old_identifier and old_identifier.identifier_value.lower() != identifier.lower():
+            raise ValidationError({"matric_or_staff_id": ["Existing directory identifier differs."]})
+        if not old_identifier:
+            OrganizationUserIdentifier.objects.create(
+                organization=organization, user=existing.user, identifier_type="matric_or_staff_id",
+                identifier_value=identifier, is_primary=True, is_active=True, metadata={"source": source},
+            )
+        if not existing.display_name:
+            existing.display_name = payload["full_name"]
+            existing.save(update_fields=["display_name"])
+        return existing
+    if email and Invitations.objects.filter(
+        organization=organization, invited_email__iexact=email, status=Invitations.STATUS_PENDING,
+        expires_at__gt=timezone.now(),
+    ).exists():
+        raise ValidationError({"email": ["An invitation already exists. Manage it in Users or reconcile legacy invitations."]})
+    _validate_unique_identity(organization, email=email, identifier=identifier)
     enforce_plan_limit_or_raise(
         organization, "create_member", user=actor, request=request,
         metadata={"source": source, "unit_id": unit.unit_id},
@@ -304,16 +337,7 @@ def _create_membership(
     first_name, last_name = split_full_name(payload["full_name"])
     if user is None:
         auth_email = email or build_internal_email(organization)
-        user = Users.objects.create(
-            email=auth_email,
-            username=build_unique_username(first_name, last_name, auth_email),
-            first_name=first_name or None,
-            last_name=last_name or None,
-            is_active=True,
-            is_verified=False,
-        )
-        user.set_unusable_password()
-        user.save(update_fields=["password"])
+        user = directory_identity(auth_email, first_name or None, last_name or None)
     elif OrganizationUsers.objects.filter(organization=organization, user=user).exists():
         raise ValidationError({"email": ["This user already belongs to the tenant."]})
 
@@ -392,6 +416,8 @@ class UserViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         organization = self._organization()
+        from api.services.invitation_service import expire_stale_invitations
+        expire_stale_invitations(organization=organization)
         queryset = visible_memberships(self.request.user, organization)
         return _prefetched_memberships(queryset, organization)
 
@@ -414,7 +440,7 @@ class UserViewSet(viewsets.ModelViewSet):
         return TenantUserListSerializer
 
     def get_permissions(self):
-        if self.action in {"list", "retrieve"}:
+        if self.action in {"list", "retrieve", "overview"}:
             return [IsAuthenticated(), CanReadScopedUsers()]
         return super().get_permissions()
 
@@ -446,7 +472,7 @@ class UserViewSet(viewsets.ModelViewSet):
             item["details"] = details
         return item
 
-    def list(self, request, *args, **kwargs):
+    def _filtered_directory(self, request):
         queryset = self.get_queryset()
         search = (request.query_params.get("search") or "").strip()
         if search:
@@ -467,8 +493,9 @@ class UserViewSet(viewsets.ModelViewSet):
                 queryset = queryset.none()
             else:
                 queryset = queryset.filter(
-                    user__audiencemember__audience_id=audience_id,
-                    user__audiencemember__is_active=True,
+                    Q(user__audiencemember__audience_id=audience_id,
+                      user__audiencemember__is_active=True) |
+                    Q(membership_status="pending", directory_invite_audience=audience_id),
                 )
         if request.query_params.get("status"):
             active = request.query_params["status"].lower() == "active"
@@ -485,6 +512,10 @@ class UserViewSet(viewsets.ModelViewSet):
         access_status = _access_status_filter(request)
         if access_status:
             queryset = queryset.filter(access_status=access_status)
+        return queryset.distinct()
+
+    def list(self, request, *args, **kwargs):
+        queryset = self._filtered_directory(request)
         ordering_map = {
             "full_name": "display_name",
             "-full_name": "-display_name",
@@ -548,6 +579,8 @@ class UserViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def partial_update(self, request, *args, **kwargs):
         membership = self.get_object()
+        if membership.membership_status == "pending":
+            raise ValidationError({"user": ["Manage this pending record through invitation actions until acceptance."]})
         serializer = self.get_serializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -653,31 +686,7 @@ class UserViewSet(viewsets.ModelViewSet):
     @overview_users_docs
     @action(detail=False, methods=["get"], url_path="overview")
     def overview(self, request):
-        queryset = visible_memberships(request.user, self._organization())
-        unit_id = request.query_params.get("unit_id")
-        audience_id = request.query_params.get("audience_id")
-        if unit_id:
-            queryset = queryset.filter(unit_id=unit_id)
-        if audience_id:
-            queryset = queryset.filter(
-                user__audiencemember__audience_id=audience_id,
-                user__audiencemember__is_active=True,
-            )
-        if request.query_params.get("status"):
-            if request.query_params["status"].lower() == "active":
-                queryset = queryset.filter(is_active=True, membership_status="active")
-            else:
-                queryset = queryset.exclude(is_active=True, membership_status="active")
-        if request.query_params.get("role"):
-            queryset = _filter_memberships_by_role(
-                queryset,
-                self._organization(),
-                request.query_params["role"],
-            )
-        access_status = _access_status_filter(request)
-        if access_status:
-            queryset = queryset.filter(access_status=access_status)
-        queryset = queryset.distinct()
+        queryset = self._filtered_directory(request)
         week_start = timezone.now() - timezone.timedelta(days=7)
         total_users = queryset.count()
         active_users = queryset.filter(
@@ -686,8 +695,6 @@ class UserViewSet(viewsets.ModelViewSet):
             access_status="active",
         ).count()
         pending_access = queryset.filter(
-            is_active=True,
-            membership_status="active",
             access_status__in=("pending_invitation", "pending_setup"),
         ).count()
         no_email = queryset.filter(
@@ -703,7 +710,7 @@ class UserViewSet(viewsets.ModelViewSet):
             else None
         )
         distribution = list(
-            queryset.values("unit_id", "unit__name").annotate(count=Count("id")).order_by("-count", "unit__name")
+            queryset.values("unit_id", "unit__name").annotate(count=Count("id", distinct=True)).order_by("-count", "unit__name")
         )
         return Response({
             "total_users": total_users,
@@ -1060,6 +1067,8 @@ class UserViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def transfer(self, request, pk=None):
         membership = self.get_object()
+        if membership.membership_status == "pending":
+            raise ValidationError({"user": ["Manage this pending record through invitation actions."]})
         assignments = list(admin_assignments(membership))
         ensure_can_manage_membership(
             request.user, self._organization(), membership, admin_action=bool(assignments),
@@ -1114,6 +1123,10 @@ class UserViewSet(viewsets.ModelViewSet):
         })
 
     def _set_membership_status(self, request, membership, active, data):
+        lock_invitation_organization(membership.organization_id)
+        membership.refresh_from_db()
+        if membership.membership_status == "pending":
+            raise ValidationError({"user": ["Manage this pending record through invitation actions."]})
         ensure_can_manage_membership(
             request.user, self._organization(), membership, admin_action=bool(admin_assignments(membership)),
         )
@@ -1209,7 +1222,10 @@ class UserViewSet(viewsets.ModelViewSet):
             if not membership.contact_email:
                 membership.access_status = "no_email"
             elif membership.user.has_usable_password():
-                membership.access_status = "active"
+                latest = latest_access_invitation(membership)
+                membership.access_status = (
+                    "pending_invitation" if latest and latest.status != Invitations.STATUS_ACCEPTED else "active"
+                )
             else:
                 membership.access_status = "pending_setup"
         membership.save(update_fields=[
@@ -1562,7 +1578,7 @@ class UserViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def send_invitation(self, request, pk=None):
         membership = self.get_object()
-        ensure_can_manage_membership(request.user, self._organization(), membership)
+        ensure_can_manage_membership(request.user, self._organization(), membership, admin_action=admin_assignments(membership).exists())
         if not membership.contact_email:
             raise ValidationError({"email": ["Add an email before sending an invitation."]})
         if membership.access_status == "active":
@@ -1575,7 +1591,7 @@ class UserViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def resend_invitation(self, request, pk=None):
         membership = self.get_object()
-        ensure_can_manage_membership(request.user, self._organization(), membership)
+        ensure_can_manage_membership(request.user, self._organization(), membership, admin_action=admin_assignments(membership).exists())
         if not membership.contact_email:
             raise ValidationError({"email": ["Add an email before resending an invitation."]})
         if membership.access_status == "active":
@@ -1590,7 +1606,7 @@ class UserViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def revoke_invitation(self, request, pk=None):
         membership = self.get_object()
-        ensure_can_manage_membership(request.user, self._organization(), membership)
+        ensure_can_manage_membership(request.user, self._organization(), membership, admin_action=admin_assignments(membership).exists())
         invitation = revoke_user_access_invitation(
             membership, request.user, request=request,
         )
@@ -1638,11 +1654,9 @@ class UserAccountSetupView(APIView):
     def get(self, request, token):
         invitation = self._invitation(token)
         if invitation.status == Invitations.STATUS_PENDING and invitation.is_expired:
-            invitation.status = Invitations.STATUS_EXPIRED
-            invitation.save(update_fields=["status", "updated_at"])
-            membership = invitation.provisioned_membership
-            membership.access_status = "invitation_expired"
-            membership.save(update_fields=["access_status"])
+            from api.services.invitation_service import expire_stale_invitations
+            expire_stale_invitations(organization=invitation.organization)
+            invitation.refresh_from_db()
         return Response({
             "organization": {
                 "id": invitation.organization_id,
@@ -1668,6 +1682,7 @@ class UserAccountSetupView(APIView):
         result, status_code = accept_invitation(
             token,
             serializer.validated_data,
+            acting_user=request.user if request.user.is_authenticated else None,
             request=request,
         )
         return Response(result, status=status_code)
